@@ -42,8 +42,41 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse(list((self.repo / 'components/sesame').glob('upstream_*')))
 
     def test_current_preview_reproduces_lock(self):
-        result = self.update('v' + self.pin['version'])
+        result = self.update(self.pin['revision'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(self.pin['revision'], result.stdout)
         self.assertIn('No changes', result.stdout)
         self.unchanged()
+
+    def new_release(self):
+        manifest = self.core / 'library.json'
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()), version='99.0.0')))
+        with (self.core / next(iter(self.pin['files']))).open('a') as source:
+            source.write('\n// test release\n')
+        git(self.core, '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+            '-c', 'commit.gpgSign=false', 'commit', '-qam', 'Test release')
+        target = git(self.core, 'rev-parse', 'HEAD')
+        git(self.core, 'tag', '--no-sign', 'v99.0.0', target)
+        git(self.core, 'checkout', '-q', '--detach', self.pin['revision'])
+        return target
+
+    def test_only_apply_moves_pin_and_both_sets_of_hashes(self):
+        target = self.new_release()
+        preview = self.update('v99.0.0')
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(target, preview.stdout)
+        self.unchanged()
+        result = self.update(target, '--apply')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lock = json.loads(self.lock.read_bytes())
+        self.assertEqual(lock['version'], '99.0.0')
+        self.assertEqual(lock['revision'], target)
+        self.assertEqual(git(self.core, 'rev-parse', 'HEAD'), target)
+        self.assertEqual(git(self.repo, 'rev-parse', ':vendor/core'), self.pin['revision'])
+        for args in ([], ['--check']):
+            subprocess.run([sys.executable, 'prepare_core.py', *args], cwd=self.repo,
+                           check=True, stdout=subprocess.PIPE)
+
+
+if __name__ == '__main__':
+    unittest.main()
