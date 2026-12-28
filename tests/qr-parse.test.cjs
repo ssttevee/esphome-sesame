@@ -20,9 +20,26 @@ const path = require('node:path');
 
 const window = { crypto: webcrypto };
 const script = path.resolve(__dirname, '../docs/parse.js');
-if (fs.existsSync(script)) {
-  vm.runInNewContext(fs.readFileSync(script, 'utf8'), { window, atob, btoa, URLSearchParams });
-}
+vm.runInNewContext(fs.readFileSync(script, 'utf8'), { window, atob });
+
+test('reject ambiguous levels, malformed, guest, legacy and non-lock shares without echoing input', async () => {
+  const share = `ssm://UI?t=sk&sk=${payload(7)}`;
+  for (const input of [null, '', share, `${share}&l=2`, `${share}&l=0&l=2`, `${share}&l=0&sk=bad`,
+    `${share}&l=-1`, `${share}&l=1&n=%ZZ`, `${share}&l=1#fragment`, `${share}&l=0&invite=x`,
+    `${share.slice(0, -1)}&l=0`, `${share}=&l=0`, `${share}&l=1=2`,
+    `${share.replace('t=sk', 't=friend')}&l=0`, `${share.replace('ssm:', 'https:')}&l=1`,
+    ...[0, 4, 6, 9, 13, 17, 255].map(id => `ssm://UI?t=sk&l=0&sk=${payload(id)}`),
+    `ssm://UI?t=sk&l=0&sk=${payload(7)}${'A'.repeat(80)}`]) {
+    await assert.rejects(window.SesameQR.parse(input), {
+      message: 'Expected a supported Sesame lock Owner or Manager QR code.',
+    });
+  }
+});
+
+test('keep literal equals in a nickname', async () => {
+  const result = await window.SesameQR.parse(`ssm://UI?t=sk&sk=${payload(5)}&l=1&n=A=B`);
+  assert.equal(result.name, 'A=B');
+});
 const secret = 'fbff'.repeat(8);
 const uuid = '00112233-4455-6677-8899-aabbccddeeff';
 function payload(id, device = uuid) {

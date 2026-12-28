@@ -42,8 +42,11 @@
     if (!match) throw invalid;
     const fields = new Map();
     for (const part of match[1].split('&')) {
-      const [key, value] = part.split('=');
-      if (!['t', 'l', 'sk', 'n'].includes(key) || fields.has(key) || value === undefined) throw invalid;
+      const separator = part.indexOf('=');
+      if (separator < 1) throw invalid;
+      const key = part.slice(0, separator);
+      const value = part.slice(separator + 1);
+      if (!['t', 'l', 'sk', 'n'].includes(key) || fields.has(key)) throw invalid;
       // iOS leaves literal '+' in standard Base64. Do not apply form decoding.
       try { fields.set(key, decodeURIComponent(value)); } catch { throw invalid; }
     }
