@@ -2,6 +2,17 @@
 
 An independent external component for the Sesame 5 US, not a fork of esphome-sesame3. ESPHome owns scanning, Bluetooth connections, Ethernet, the lock entity and the diagnostic entities. The protocol dependency is [libsesame3bt-core v0.50.0](https://github.com/homy-newfs8/libsesame3bt-core/tree/639f7f35f4a4f6cc37437daadf2b97e31ac52b00). No NimBLE wrapper, Arduino framework, PlatformIO overrides or user SDK flags.
 
+## Minimal configuration
+
+For an existing ESP-IDF node with a single BLE client, put the prepared `components/` directory and `minimal.yaml` next to your node YAML. Set `sesame_mac` and `sesame_secret` in `secrets.yaml`, then add:
+
+```yaml
+packages:
+  desk_lock: !include minimal.yaml
+```
+
+ESPHome selects the only BLE client automatically. For multiple BLE clients, keep explicit IDs as in the full example. The native client requires a MAC address, not a UUID. This component does not patch or replace ESPHome's BLE configuration parser.
+
 ## Example node
 
 `sesame-bt-proxy.yaml` targets an ESP32-S3 DevKitC-1 with 16 MB flash and W5500 Ethernet. It retains the existing `sesame-bt-proxy-poe` name and UART0 logging. Despite the hostname it is a dedicated lock client, not an ESPHome Bluetooth Proxy. The example exposes Sesame 5 Lock, Battery Level, Battery Voltage, Battery Critical and Connection. Only `sesame_5_us` is accepted. The four sensors are optional.

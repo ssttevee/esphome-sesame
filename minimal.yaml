@@ -1,0 +1,15 @@
+# Include this package in an existing ESP32 ESP-IDF node with one BLE client.
+# ESPHome resolves the only BLE client automatically. With several clients,
+# use explicit IDs as in sesame-bt-proxy.yaml.
+external_components:
+  - source: components
+    components: [sesame]
+
+ble_client:
+  - mac_address: !secret sesame_mac
+
+sesame:
+  - model: sesame_5_us
+    secret: !secret sesame_secret
+    lock:
+      name: Sesame 5 Lock

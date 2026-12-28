@@ -15,6 +15,7 @@ class ConfigTest(unittest.TestCase):
             here = Path(directory)
             shutil.copytree(ROOT / 'components', here / 'components')
             shutil.copyfile(ROOT / 'bench.yaml', here / 'bench.yaml')
+            shutil.copyfile(ROOT / 'minimal.yaml', here / 'minimal.yaml')
             (here / 'node.yaml').write_text(config)
             (here / 'secrets.yaml').write_text(
                 "sesame_mac: 'CA:FE:BA:BE:12:34'\n"
@@ -47,6 +48,12 @@ class ConfigTest(unittest.TestCase):
         text = self.validate('packages:\n  bench: !include bench.yaml\n' + self.example)
         for label in ('Link RSSI', 'Free Heap', 'Minimum Heap', 'Node Uptime', 'Bench BLE'):
             self.assertIn('name: Sesame ' + label, text)
+
+    def test_minimal_package(self):
+        cfg = self.example.split('esp32_ble_tracker:')[0] + 'packages:\n  lock_node: !include minimal.yaml\n'
+        text = self.validate(cfg)
+        self.assertIn('name: Sesame 5 Lock', text)
+        self.assertNotIn('name: Sesame 5 Battery', text)
 
     def test_invalid_key(self):
         self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')
