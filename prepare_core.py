@@ -71,7 +71,10 @@ def generate(sources, *, lock=LOCK):
             (work / path).parent.mkdir(parents=True, exist_ok=True)
             (work / path).write_bytes(sources[path])
         for patch in sorted((ROOT / 'patches').glob('*.patch')):
-            git(work, 'apply', str(patch))
+            try:
+                git(work, 'apply', str(patch))
+            except PrepareError as error:
+                raise PrepareError(f'{patch.name}: {error}') from error
         for path, entry in files.items():
             text = re.sub(r'#include "([^"]+)"', include, (work / path).read_text())
             result[entry['output']] = (

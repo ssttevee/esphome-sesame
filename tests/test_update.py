@@ -60,6 +60,17 @@ class UpdateTest(unittest.TestCase):
         git(self.core, 'checkout', '-q', '--detach', self.pin['revision'])
         return target
 
+    def test_conflict_names_patch_and_keeps_old_pin(self):
+        target = self.new_release()
+        path = next(iter(self.pin['files']))
+        patch = self.repo / 'patches/99-conflict.patch'
+        patch.write_text(f'--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-no such line\n+replacement\n')
+        result = self.update(target, '--apply')
+        self.assertNotEqual(result.returncode, 0)
+        self.unchanged()
+        self.assertIn(patch.name, result.stderr)
+        self.assertIn(path, result.stderr)
+
     def test_dirty_submodule_is_not_moved(self):
         target = self.new_release()
         scratch = self.core / 'local-notes'
