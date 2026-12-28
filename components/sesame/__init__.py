@@ -5,14 +5,15 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 import esphome.final_validate as fv
 from esphome.core import CORE
-from esphome.components import binary_sensor, ble_client, esp32, lock, sensor
+from esphome.components import binary_sensor, ble_client, esp32, lock, sensor, text_sensor
 from esphome.const import (
     CONF_MAC_ADDRESS, CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
-    DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT,
+    DEVICE_CLASS_DURATION, DEVICE_CLASS_PROBLEM, DEVICE_CLASS_TIMESTAMP,
+    ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING, UNIT_PERCENT, UNIT_SECOND, UNIT_VOLT,
 )
 
-AUTO_LOAD = ['lock', 'sensor', 'binary_sensor']
+AUTO_LOAD = ['lock', 'sensor', 'binary_sensor', 'text_sensor']
 DEPENDENCIES = ['esp32', 'ble_client']
 MULTI_CONF = True
 
@@ -31,9 +32,13 @@ def validate_key(value):
     return value
 
 
+TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_tag')
+
 CONFIG_SCHEMA = cv.Schema({
     cv.Required(CONF_MODEL): cv.enum(MODELS),
     cv.Required('secret'): cv.sensitive(validate_key),
+    # OS3 text tags have a smaller limit than hex-encoded UUID tags.
+    cv.Optional('history_tag', default='ESPHome'): cv.All(cv.string_strict, cv.ByteLength(max=29)),
     cv.Required('lock'): lock.lock_schema(SesameLock),
     cv.Optional('battery_pct'): sensor.sensor_schema(
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -53,6 +58,19 @@ CONFIG_SCHEMA = cv.Schema({
     cv.Optional('reconnect_count'): sensor.sensor_schema(
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC, state_class=STATE_CLASS_TOTAL_INCREASING,
         accuracy_decimals=0),
+    cv.Optional('position'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, accuracy_decimals=0),
+    cv.Optional('target'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, accuracy_decimals=0),
+    cv.Optional('motor_stopped'): binary_sensor.binary_sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC),
+    cv.Optional('clutch_failed'): binary_sensor.binary_sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_PROBLEM),
+    cv.Optional('operation_time'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_TIMESTAMP,
+        accuracy_decimals=0),
+    **{cv.Optional(key): text_sensor.text_sensor_schema(entity_category=ENTITY_CATEGORY_DIAGNOSTIC)
+       for key in TEXT_ENTITIES},
 }).extend(cv.COMPONENT_SCHEMA).extend(ble_client.BLE_CLIENT_SCHEMA)
 
 
@@ -86,11 +104,17 @@ async def to_code(config):
     if client[ble_client.CONF_AUTO_CONNECT]:
         cg.add(var.set_reconnect_backoff(True))
     cg.add(var.set_secret(config[CONF_MODEL], config['secret']))
-    for key in ('battery_pct', 'battery_voltage', 'connection_uptime', 'reconnect_count'):
+    cg.add(var.set_history_tag(config['history_tag']))
+    for key in ('battery_pct', 'battery_voltage', 'connection_uptime', 'reconnect_count',
+                'position', 'target', 'operation_time'):
         if key in config:
             entity = await sensor.new_sensor(config[key])
             cg.add(getattr(var, 'set_' + key)(entity))
-    for key in ('battery_critical', 'connection_sensor'):
+    for key in ('battery_critical', 'connection_sensor', 'motor_stopped', 'clutch_failed'):
         if key in config:
             entity = await binary_sensor.new_binary_sensor(config[key])
+            cg.add(getattr(var, 'set_' + key)(entity))
+    for key in TEXT_ENTITIES:
+        if key in config:
+            entity = await text_sensor.new_text_sensor(config[key])
             cg.add(getattr(var, 'set_' + key)(entity))

@@ -120,6 +120,24 @@ packages:
         self.assertIn('device_class: duration', text)
         self.assertIn('state_class: total_increasing', text)
 
+    def test_optional_entities(self):
+        keys = ('position', 'target', 'motor_stopped', 'clutch_failed', 'last_error',
+                'last_operation', 'operation_source', 'operation_tag', 'operation_time')
+        config = self.example + ''.join(f'\n    {key}: {{name: {key}}}' for key in keys)
+        cpp = self.validate(config, generate=True)
+        for key in keys:
+            self.assertTrue(f'sesame_5_lock->set_{key}(' in cpp, key)
+        text = self.validate(config)
+        self.assertIn('device_class: timestamp', text)
+        self.assertIn('device_class: problem', text)
+
+    def test_command_tag(self):
+        self.assertTrue('->set_history_tag("ESPHome")' in self.validate(self.example, generate=True))
+        tag = 'a' * 29
+        config = self.example + f'\n    history_tag: "{tag}"\n'
+        self.assertTrue(f'->set_history_tag("{tag}")' in self.validate(config, generate=True))
+        self.validate(config.replace(tag, 'é' * 15), error='29')
+
     def test_invalid_key(self):
         self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')
 
