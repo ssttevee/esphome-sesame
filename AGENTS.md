@@ -18,7 +18,7 @@ Read [DEVELOPMENT.md](DEVELOPMENT.md) for the build, test and release commands a
 ## README and packages
 
 - Keep the independent integration note in the first paragraph. Document GitHub packages only. Lead with one-lock shorthand and a multi-lock `files`/`vars` example (`base.yaml` once, `lock.yaml` per lock, one shared `sesame_version`). Verify published tags contain prepared sources. Until then, label `RELEASE_TAG` as unavailable; don't recommend `main`.
-- Separate Secrets from device YAML. Preserve existing network, board, API and OTA settings. Keep a complete expandable Wi-Fi `esp32dev` / ESP-IDF example and Device Builder steps, then troubleshooting, migration and development. Keep bench-specific boards and pinouts out of the quick start.
+- Separate Secrets from device YAML. Preserve existing network, board, API and OTA settings. Show the complete Wi-Fi `esp32dev` / ESP-IDF example inline under a descriptive heading. Distinguish hardware tests from simulations and link upstream for OS3 compatibility. Keep bench-specific boards and pinouts out of the quick start.
 - Test the actual README YAML with dummy credentials. For unpublished packages, redirect Git with `insteadOf` in a disposable consumer, never globally. Check entity names, distinct lock assignments and links in both source and distribution.
 
 ## Hardware safety
