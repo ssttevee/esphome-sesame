@@ -19,6 +19,7 @@ using libsesame3bt::core::Status;
 ESPHOME_LOG_TAG(TAG, "sesame");
 
 static constexpr const char *HISTORY_TAG = "ESPHome";
+static constexpr uint32_t DISCOVERY_TIMEOUT_MS = 10000;
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
 static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
 static constexpr uint32_t COMMAND_TIMEOUT_MS = 10000;
@@ -67,8 +68,11 @@ void SesameLock::dump_config() {
 void SesameLock::loop() {
   if (this->backoff_ms_ != 0 && millis() - this->backoff_started_ > this->backoff_ms_)
     this->end_backoff_();
-  if (!this->linked_)
+  if (!this->linked_) {
+    if (this->attempt_open_ && millis() - this->phase_started_ > DISCOVERY_TIMEOUT_MS)
+      this->fail_("service discovery timeout");
     return;
+  }
   // The client can also go down without an event for its nodes: BLE disabled, or its own disconnect timeout.
   if (!this->parent()->connected()) {
     this->reset_();
@@ -98,10 +102,14 @@ void SesameLock::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t g
     return;
   switch (event) {
     case ESP_GATTC_OPEN_EVT:
-      if (param->open.status == ESP_GATT_OK || param->open.status == ESP_GATT_ALREADY_OPEN)
+      if (param->open.status == ESP_GATT_OK || param->open.status == ESP_GATT_ALREADY_OPEN) {
         this->attempt_open_ = true;
+        this->phase_started_ = millis();
+      }
       break;
     case ESP_GATTC_SEARCH_CMPL_EVT:
+      if (!this->attempt_open_ || this->linked_)
+        break;
       if (param->search_cmpl.status == ESP_GATT_OK) {
         this->subscribe_();
       } else {

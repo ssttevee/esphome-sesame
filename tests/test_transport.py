@@ -154,6 +154,13 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(self.do('written 99 3'), [])  # another node's descriptor
         self.assert_dropped(self.do('written 13 3'))
 
+    def test_discovery_timeout_drops_link(self):
+        self.do('init ' + KEY)
+        self.do('connect')
+        self.assertEqual(self.do('advance 9000'), [])
+        self.assert_dropped(self.do('advance 2000'))
+        self.assertNotIn('register 12 if 5', self.do('discover'))
+
     def test_login_timeout_drops_link(self):
         self.do('init ' + KEY)
         self.subscribe()
