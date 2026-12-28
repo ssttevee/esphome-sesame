@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ConfigTest(unittest.TestCase):
-    def validate(self, config, secret='01' * 16, error=None):
+    def validate(self, config, secret='01' * 16, error=None, generate=False):
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
             shutil.copytree(ROOT / 'components', here / 'components')
@@ -22,7 +22,8 @@ class ConfigTest(unittest.TestCase):
                 "sesame_api_key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='\n"
                 f"sesame_secret: '{secret}'\n"
             )
-            result = subprocess.run([sys.executable, '-m', 'esphome', 'config', 'node.yaml'],
+            command = ['compile', '--only-generate'] if generate else ['config']
+            result = subprocess.run([sys.executable, '-m', 'esphome', *command, 'node.yaml'],
                                     cwd=here, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if error:
                 self.assertNotEqual(result.returncode, 0)
@@ -30,12 +31,19 @@ class ConfigTest(unittest.TestCase):
             else:
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertNotIn(secret, result.stdout)
+                if generate:
+                    return (here / '.esphome/build/sesame-bt-proxy-poe/src/main.cpp').read_text()
                 return result.stdout
 
     example = (ROOT / 'sesame-bt-proxy.yaml').read_text()
 
     def test_full_node(self):
         self.validate(self.example)
+
+    def test_backoff_respects_manual_clients(self):
+        manual = self.example.replace('    mac_address:', '    auto_connect: false\n    mac_address:')
+        self.assertNotIn('->set_reconnect_backoff(true)', self.validate(manual, generate=True))
+        self.assertIn('->set_reconnect_backoff(true)', self.validate(self.example, generate=True))
 
     def test_diagnostic_category(self):
         text = self.validate(self.example)

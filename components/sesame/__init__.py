@@ -3,6 +3,8 @@ import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
+import esphome.final_validate as fv
+from esphome.core import CORE
 from esphome.components import binary_sensor, ble_client, esp32, lock, sensor
 from esphome.const import (
     CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
@@ -56,6 +58,9 @@ async def to_code(config):
     var = await lock.new_lock(config['lock'])
     await cg.register_component(var, config)
     await ble_client.register_ble_node(var, config)
+    client = fv.get_declaring_config(config[ble_client.CONF_BLE_CLIENT_ID], CORE.config)
+    if client[ble_client.CONF_AUTO_CONNECT]:
+        cg.add(var.set_reconnect_backoff(True))
     cg.add(var.set_secret(config['secret']))
     for key in ('battery_pct', 'battery_voltage', 'connection_uptime', 'reconnect_count'):
         if key in config:
