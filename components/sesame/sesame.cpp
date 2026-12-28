@@ -1,0 +1,220 @@
+#include "sesame.h"
+
+#ifdef USE_ESP32
+
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
+
+#include <cmath>
+
+namespace esphome::sesame {
+
+namespace espbt = esphome::esp32_ble_tracker;
+
+using libsesame3bt::Sesame;
+using libsesame3bt::core::result_t;
+using libsesame3bt::core::state_t;
+using libsesame3bt::core::Status;
+
+ESPHOME_LOG_TAG(TAG, "sesame");
+
+static constexpr const char *HISTORY_TAG = "ESPHome";
+static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
+
+// First byte of every packet: bit 0 starts a message, bits 1-2 are 0 (more follows), 1 (plain) or 2 (encrypted).
+static constexpr uint8_t PACKET_KIND_MASK = 0x06;
+static constexpr uint8_t PACKET_PLAIN = 0x02;
+static constexpr uint8_t PACKET_START = 0x01;
+
+SesameLock::SesameLock() : core_(*this) {
+  this->core_.set_state_callback([this](auto &, state_t state) { this->on_core_state_(state); });
+  this->core_.set_status_callback([this](auto &, const Status &status) { this->on_status_(status); });
+}
+
+void SesameLock::set_secret(const std::string &hex) {
+  if (this->core_.begin(Sesame::model_t::sesame_5_us) == result_t::success)
+    this->core_.set_keys("", hex);  // setup() checks is_key_set()
+}
+
+void SesameLock::setup() {
+  if (!this->core_.is_key_set()) {
+    this->mark_failed();
+    return;
+  }
+  PUBLISH_STATE(this->connection_sensor_, false);
+}
+
+void SesameLock::dump_config() {
+  LOG_LOCK("", "Sesame 5 US", this);
+  LOG_SENSOR("  ", "Battery Level", this->battery_pct_);
+  LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
+  LOG_BINARY_SENSOR("  ", "Battery Critical", this->battery_critical_);
+  LOG_BINARY_SENSOR("  ", "Connection", this->connection_sensor_);
+  if (this->is_failed())
+    ESP_LOGE(TAG, "  Invalid secret");
+}
+
+void SesameLock::loop() {
+  if (!this->linked_)
+    return;
+  // The client can also go down without an event for its nodes: BLE disabled, or its own disconnect timeout.
+  if (!this->parent()->connected()) {
+    this->reset_();
+  } else if (this->command_failed_) {
+    this->fail_("sending a command failed");
+  } else if (!this->core_.is_session_active() && millis() - this->login_started_ > LOGIN_TIMEOUT_MS) {
+    this->fail_("login timeout");
+  }
+}
+
+void SesameLock::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
+                                     esp_ble_gattc_cb_param_t *param) {
+  // BLEClient has already matched the interface and connection, and updated its own state.
+  if (this->is_failed())
+    return;
+  switch (event) {
+    case ESP_GATTC_SEARCH_CMPL_EVT:
+      if (param->search_cmpl.status == ESP_GATT_OK) {
+        this->subscribe_();
+      } else {
+        this->fail_("service discovery failed");
+      }
+      break;
+    case ESP_GATTC_REG_FOR_NOTIFY_EVT:
+      if (!this->linked_ || param->reg_for_notify.handle != this->rx_handle_)
+        break;
+      if (param->reg_for_notify.status != ESP_GATT_OK) {
+        this->fail_("notification registration failed");
+        break;
+      }
+      // BLEClientBase has just queued the CCCD write. Only handles are used from here on,
+      // so let the client free its services.
+      this->node_state = espbt::ClientState::ESTABLISHED;
+      break;
+    case ESP_GATTC_WRITE_DESCR_EVT:
+      if (this->linked_ && param->write.handle == this->cccd_handle_ && param->write.status != ESP_GATT_OK)
+        this->fail_("enabling notifications failed");
+      break;
+    case ESP_GATTC_WRITE_CHAR_EVT:
+      // CONGESTED means sent, with the channel now full. After any other error the lock missed a packet
+      // and the message counters no longer match.
+      if (this->linked_ && param->write.handle == this->tx_handle_ && param->write.status != ESP_GATT_OK &&
+          param->write.status != ESP_GATT_CONGESTED)
+        this->fail_("write failed");
+      break;
+    case ESP_GATTC_NOTIFY_EVT:
+      if (this->linked_ && param->notify.handle == this->rx_handle_)
+        this->on_notify_(param->notify.value, param->notify.value_len);
+      break;
+    case ESP_GATTC_DISCONNECT_EVT:
+    case ESP_GATTC_CLOSE_EVT:
+      this->reset_();
+      break;
+    default:
+      break;
+  }
+}
+
+void SesameLock::subscribe_() {
+  const auto service = espbt::ESPBTUUID::from_uint16(0xFD81);
+  auto *tx = this->parent()->get_characteristic(service, espbt::ESPBTUUID::from_raw(Sesame::TxUUID));
+  auto *rx = this->parent()->get_characteristic(service, espbt::ESPBTUUID::from_raw(Sesame::RxUUID));
+  auto *cccd = rx == nullptr ? nullptr : rx->get_descriptor(ESP_GATT_UUID_CHAR_CLIENT_CONFIG);
+  if (tx == nullptr || cccd == nullptr) {
+    this->fail_("not a Sesame, or incomplete service discovery");
+    return;
+  }
+  // These objects are freed once the node is established; keep the handles only.
+  this->tx_handle_ = tx->handle;
+  this->rx_handle_ = rx->handle;
+  this->cccd_handle_ = cccd->handle;
+  this->login_started_ = millis();
+  this->linked_ = true;
+  // Holds the service release until the registration completes, then BLEClientBase writes the CCCD.
+  if (this->parent()->register_for_notify(this->rx_handle_) != ESP_OK)
+    this->fail_("notification registration failed");
+}
+
+void SesameLock::on_notify_(const uint8_t *data, uint16_t size) {
+  if (size <= 1)
+    return;
+  // The core accepts any message in plain text, which would let an impostor fake a login or a lock state.
+  // Only the initial nonce is legitimately plain.
+  if (this->core_.get_state() == state_t::idle) {
+    if (size < 3 || data[0] != (PACKET_START | PACKET_PLAIN) ||
+        data[1] != static_cast<uint8_t>(Sesame::op_code_t::publish) ||
+        data[2] != static_cast<uint8_t>(Sesame::item_code_t::initial))
+      return;
+  } else if ((data[0] & PACKET_KIND_MASK) == PACKET_PLAIN) {
+    return;
+  }
+  if (this->core_.on_received(reinterpret_cast<const std::byte *>(data), size) != result_t::success)
+    this->fail_("protocol error, check the secret");
+}
+
+bool SesameLock::write_to_tx(const uint8_t *data, size_t size) {
+  if (!this->linked_ || !this->parent()->connected())
+    return false;
+  return esp_ble_gattc_write_char(this->parent()->get_gattc_if(), this->parent()->get_conn_id(), this->tx_handle_, size,
+                                  const_cast<uint8_t *>(data), ESP_GATT_WRITE_TYPE_NO_RSP,
+                                  ESP_GATT_AUTH_REQ_NONE) == ESP_OK;
+}
+
+void SesameLock::control(const lock::LockCall &call) {
+  const auto &target = call.get_state();
+  if (!target.has_value() || (*target != lock::LOCK_STATE_LOCKED && *target != lock::LOCK_STATE_UNLOCKED))
+    return;
+  if (!this->linked_ || this->command_failed_ || !this->parent()->connected() || !this->core_.is_session_active()) {
+    ESP_LOGW(TAG, "Not connected, command dropped");
+    return;
+  }
+  // The new state is published when the lock reports it.
+  const auto result =
+      *target == lock::LOCK_STATE_LOCKED ? this->core_.lock(HISTORY_TAG) : this->core_.unlock(HISTORY_TAG);
+  // An automation may have called this from inside a core callback, so loop() drops the link.
+  if (result != result_t::success)
+    this->command_failed_ = true;
+}
+
+void SesameLock::on_core_state_(state_t state) {
+  ESP_LOGD(TAG, "Session state %d", static_cast<int>(state));
+  PUBLISH_STATE(this->connection_sensor_, state == state_t::active);
+}
+
+void SesameLock::on_status_(const Status &status) {
+  if (!this->core_.is_session_active())
+    return;
+  this->has_status_ = true;
+  PUBLISH_STATE(this->battery_pct_, status.battery_pct());
+  PUBLISH_STATE(this->battery_voltage_, status.voltage());
+  PUBLISH_STATE(this->battery_critical_, status.battery_critical());
+  if (status.is_critical()) {
+    this->publish_state(lock::LOCK_STATE_JAMMED);
+  } else {
+    this->publish_state(status.in_lock() ? lock::LOCK_STATE_LOCKED : lock::LOCK_STATE_UNLOCKED);
+  }
+}
+
+void SesameLock::reset_() {
+  this->linked_ = false;
+  this->command_failed_ = false;
+  this->core_.on_disconnected();
+  if (!this->has_status_)
+    return;
+  this->has_status_ = false;
+  this->publish_state(lock::LOCK_STATE_NONE);
+  PUBLISH_STATE(this->battery_pct_, NAN);
+  PUBLISH_STATE(this->battery_voltage_, NAN);
+  if (this->battery_critical_ != nullptr)
+    this->battery_critical_->invalidate_state();
+}
+
+void SesameLock::fail_(const char *reason) {
+  ESP_LOGW(TAG, "Disconnecting: %s", reason);
+  this->reset_();
+  this->parent()->disconnect();
+}
+
+}  // namespace esphome::sesame
+
+#endif  // USE_ESP32

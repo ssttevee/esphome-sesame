@@ -1,0 +1,68 @@
+#pragma once
+
+#include "esphome/core/defines.h"
+
+#ifdef USE_ESP32
+
+#include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/ble_client/ble_client.h"
+#include "esphome/components/lock/lock.h"
+#include "esphome/components/sensor/sensor.h"
+#include "esphome/core/component.h"
+#include "sesame_core.h"
+
+#include <string>
+
+namespace esphome::sesame {
+
+/// Sesame 5 US lock on ESPHome's native BLE client.
+class SesameLock : public lock::Lock,
+                   public Component,
+                   public ble_client::BLEClientNode,
+                   public libsesame3bt::core::SesameBLEBackend {
+ public:
+  SesameLock();
+
+  void set_secret(const std::string &hex);
+  void set_battery_pct(sensor::Sensor *sensor) { this->battery_pct_ = sensor; }
+  void set_battery_voltage(sensor::Sensor *sensor) { this->battery_voltage_ = sensor; }
+  void set_battery_critical(binary_sensor::BinarySensor *sensor) { this->battery_critical_ = sensor; }
+  void set_connection_sensor(binary_sensor::BinarySensor *sensor) { this->connection_sensor_ = sensor; }
+
+  void setup() override;
+  /// Overrides both Component::loop() and BLEClientNode::loop(), so it runs up to twice per main loop pass.
+  void loop() override;
+  void dump_config() override;
+  void gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
+                           esp_ble_gattc_cb_param_t *param) override;
+  bool write_to_tx(const uint8_t *data, size_t size) override;
+
+ protected:
+  void control(const lock::LockCall &call) override;
+
+  void subscribe_();
+  void on_notify_(const uint8_t *data, uint16_t size);
+  void on_core_state_(libsesame3bt::core::state_t state);
+  void on_status_(const libsesame3bt::core::Status &status);
+  /// Forget the session and everything it reported.
+  void reset_();
+  /// Forget the session and drop the link. Never call it from a core callback.
+  void fail_(const char *reason);
+
+  libsesame3bt::core::SesameClientCore core_;
+  sensor::Sensor *battery_pct_{nullptr};
+  sensor::Sensor *battery_voltage_{nullptr};
+  binary_sensor::BinarySensor *battery_critical_{nullptr};
+  binary_sensor::BinarySensor *connection_sensor_{nullptr};
+  uint32_t login_started_{0};
+  uint16_t tx_handle_{0};
+  uint16_t rx_handle_{0};
+  uint16_t cccd_handle_{0};
+  bool linked_{false};
+  bool command_failed_{false};
+  bool has_status_{false};
+};
+
+}  // namespace esphome::sesame
+
+#endif  // USE_ESP32

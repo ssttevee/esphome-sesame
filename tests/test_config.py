@@ -1,0 +1,47 @@
+"""Exercise ESPHome validation, including the real sensor/lock schemas."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ConfigTest(unittest.TestCase):
+    def validate(self, config, secret='01' * 16, error=None):
+        with tempfile.TemporaryDirectory() as directory:
+            here = Path(directory)
+            shutil.copytree(ROOT / 'components', here / 'components')
+            (here / 'node.yaml').write_text(config)
+            (here / 'secrets.yaml').write_text(
+                "sesame_mac: 'CA:FE:BA:BE:12:34'\n"
+                "sesame_api_key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='\n"
+                f"sesame_secret: '{secret}'\n"
+            )
+            result = subprocess.run([sys.executable, '-m', 'esphome', 'config', 'node.yaml'],
+                                    cwd=here, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if error:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stdout)
+            else:
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn(secret, result.stdout)
+
+    example = (ROOT / 'sesame-bt-proxy.yaml').read_text()
+
+    def test_full_node(self):
+        self.validate(self.example)
+
+    def test_lock_only(self):
+        self.validate(self.example.split('    battery_pct:')[0])
+
+    def test_invalid_key(self):
+        self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')
+
+    def test_wrong_model(self):
+        self.validate(self.example.replace('sesame_5_us', 'sesame_4'), error='sesame_5_us')
+
+    def test_missing_client(self):
+        self.validate(self.example.replace('ble_client_id: front_door_ble', 'ble_client_id: unknown_ble'), error='unknown_ble')

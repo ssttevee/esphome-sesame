@@ -1,0 +1,31 @@
+name: ESPHome compatibility
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '19 12 * * 2'
+permissions:
+  contents: read
+jobs:
+  s3:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [baseline, stable, prerelease]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install ESPHome
+        run: |
+          case '${{ matrix.channel }}' in
+            baseline) pip install esphome==2026.12.2 ;;
+            stable) pip install esphome ;;
+            prerelease) pip install --pre esphome ;;
+          esac
+      - run: python prepare_core.py
+      - run: python tests/build.py
+      - run: python -m unittest discover -s tests

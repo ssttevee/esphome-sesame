@@ -1,0 +1,87 @@
+{
+  "repository": "https://github.com/homy-newfs8/libsesame3bt-core",
+  "version": "0.50.0",
+  "revision": "639f7f35f4a4f6cc37437daadf2b97e31ac52b00",
+  "files": {
+    "lib/libsesame3bt-core/include/Sesame.h": {
+      "sha256": "88c06f6d3fdd28b7249bb226418d26b8726d783bf489edede05465c8708be0e0",
+      "output": "upstream_Sesame.h",
+      "output_sha256": "ec5035770795596bdb0ada324c43c78fa863f99d5e8fa4b2bbb8140dcdb59fd7"
+    },
+    "lib/libsesame3bt-core/include/libsesame3bt/BLEBackend.h": {
+      "sha256": "3a5b74f9faf510afde304b1a39c172b274abc545951b483a88bafec64d05d0ab",
+      "output": "upstream_BLEBackend.h",
+      "output_sha256": "c7f9ce37941901c8720d6eb94fef7e67944c3e93888c565470baa41e62e812b4"
+    },
+    "lib/libsesame3bt-core/include/libsesame3bt/ClientCore.h": {
+      "sha256": "947fda1f833ee03898241ace53bd854fd21dac217890a09ecfa89b3701cdd354",
+      "output": "upstream_ClientCore.h",
+      "output_sha256": "54bf0bd1fad280924c638ada0da2cea048c85bc88969c27636da755148f8505e"
+    },
+    "lib/libsesame3bt-core/include/libsesame3bt/util.h": {
+      "sha256": "d5fa2c7b0990db2cd7b8a05bc692842ff7f9f407230ce60a1eff4dfb1c82a3a2",
+      "output": "upstream_util.h",
+      "output_sha256": "53660dd00b8ea4ab262a9c8776820f55337785c20d1c026bf90b953816675260"
+    },
+    "lib/libsesame3bt-core/ClientCore.cpp": {
+      "sha256": "eb1bba8620bd6e2c0ead089304e95b5a286630db07c64cbb0fe89e85c7952890",
+      "output": "upstream_ClientCore.cpp",
+      "output_sha256": "0a93320e03257a5e8c3194899c1561db56c615f6143422fd748bdd1ce7697c87"
+    },
+    "lib/libsesame3bt-core/ClientCoreImpl.h": {
+      "sha256": "d47cc82564e5494b8a91a0904fc206ad99479ce0a60aed418625f479481f7c8f",
+      "output": "upstream_ClientCoreImpl.h",
+      "output_sha256": "b7498fe6be262bbc5272340cd1db1e70f26e30961168fec06b47719afbc7bf20"
+    },
+    "lib/libsesame3bt-core/ClientCoreImpl.cpp": {
+      "sha256": "ac5433cb5bdd93684a7b8c5e3ad553e646a516c15c523ed797a59c28f03dea96",
+      "output": "upstream_ClientCoreImpl.cpp",
+      "output_sha256": "1fede05413461d01ce46183c067a144365f169d5cb9f536a49fffef50b37d19a"
+    },
+    "lib/libsesame3bt-core/debug.h": {
+      "sha256": "5277c09d6d16861b320cf72a354ae517839fba67a0bc2a79b9fa6a674429fd06",
+      "output": "upstream_debug.h",
+      "output_sha256": "5689998562bd00f13d5744d2b655ac0505b0dfb862f5918c08c494f205ad3505"
+    },
+    "lib/libsesame3bt-core/handler.h": {
+      "sha256": "4b79164e86bbe323c70cf459b561053b37d0fea195c70e90810638b455bba8fb",
+      "output": "upstream_handler.h",
+      "output_sha256": "f57f84cf1b70d0e99c00781c7986117b446e59234a65e2f95276c018c11066dc"
+    },
+    "lib/libsesame3bt-core/os3.h": {
+      "sha256": "be225347a28a2f981e3892fb6b1811e98f752048330649d4fa73f08bff3a02b7",
+      "output": "upstream_os3.h",
+      "output_sha256": "f7b63aced7729973c3b84c4be156440d57d5e214e0992fec97ad82961b792afe"
+    },
+    "lib/libsesame3bt-core/os3.cpp": {
+      "sha256": "69031ea4fafa877f01dc50003c769fb88d09ba400cc29535503ebba478d5fb3e",
+      "output": "upstream_os3.cpp",
+      "output_sha256": "2d0e2d70716e473a7c880fbfcde0a568e6e0c5f47b64bb79224452ff1181f486"
+    },
+    "lib/libsesame3bt-core/os3_iv.h": {
+      "sha256": "4a45ee27023bfb01e514d033d90df80b009644305a7b32f73b636967ba8b2117",
+      "output": "upstream_os3_iv.h",
+      "output_sha256": "9baec7d271dfd5ca50f6813a29e79768fba560bc789e0ee60ef486ac6e3ed878"
+    },
+    "lib/libsesame3bt-core/os3_iv.cpp": {
+      "sha256": "27bd47a4c4a2c3a882a7dd6a8f9447f422db2f5b3707a821fef727246da8b98d",
+      "output": "upstream_os3_iv.cpp",
+      "output_sha256": "789262d8bd1a09ddd8f2305d76a33ffc08942801601a0f5748114e66a1780c01"
+    },
+    "lib/libsesame3bt-core/transport.h": {
+      "sha256": "a1d5807ff7e38a31014746ecad4988ac23833e6992abb241c3d904da48ffe925",
+      "output": "upstream_transport.h",
+      "output_sha256": "4f50ee8d7dea2fb968c2042424ac393d82ebbe04f3e7815d25c3f1938fc43a5a"
+    },
+    "lib/libsesame3bt-core/transport.cpp": {
+      "sha256": "1bd8466ad0b3839efbfc0eed859455b94ad4835ad0d41a16bf1814a0c3990dd2",
+      "output": "upstream_transport.cpp",
+      "output_sha256": "20ebbe7b99b3c2e24a45d8122e46e8f95874ebd231613270805f78c3f423171b"
+    },
+    "lib/libsesame3bt-core/util.cpp": {
+      "sha256": "6843898f26192fc2b694bcae3c0548f17d5829a7c83967d3b426ecc7a58b640b",
+      "output": "upstream_util.cpp",
+      "output_sha256": "9bbd6469975f2f2fdab714a68d4049052a6af49a4b3848a166c96fc69e0232d5"
+    }
+  }
+}

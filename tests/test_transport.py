@@ -1,0 +1,323 @@
+"""Host tests for SesameLock behind ESPHome's real BLE client.
+
+Real: SesameLock, the vendored core and PSA adapter, ESP-IDF's TF-PSA-Crypto and
+ESPHome's BLEClient/BLEClientBase, lock and sensor sources (ASan/UBSan).
+Fake: Bluedroid, FreeRTOS and the ESPHome application (transport/harness.cpp).
+The lock on the other end is test_core.PythonLock.
+Needs ESPHome importable and an ESP-IDF 6 tree, like test_core.
+"""
+import importlib.util
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+import test_core  # noqa: E402
+from test_core import KEY, Process, PythonLock, tx  # noqa: E402
+
+COMPONENT = ROOT / 'components' / 'sesame'
+HERE = ROOT / 'tests' / 'transport'
+SPEC = importlib.util.find_spec('esphome')
+SOURCES = [
+    'components/ble_client/ble_client.cpp', 'components/esp32_ble_client/ble_client_base.cpp',
+    'components/esp32_ble_client/ble_service.cpp', 'components/esp32_ble_client/ble_characteristic.cpp',
+    'components/ble_device_base/ble_device.cpp', 'components/ble_device_base/ble_client_state.cpp',
+    'components/lock/lock.cpp', 'components/sensor/sensor.cpp', 'components/binary_sensor/binary_sensor.cpp',
+    'core/helpers.cpp',
+]
+UNKNOWN, LOCKED, UNLOCKED, JAMMED = range(4)
+CONGESTED = '8f'
+
+
+@unittest.skipUnless(test_core.IDF and SPEC, 'needs ESPHome and an ESP-IDF 6 tree')
+class TransportTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        test_core.prepare_core.prepare()
+        cls.work = Path(tempfile.mkdtemp(prefix='sesame-transport-'))
+        cls.addClassCleanup(shutil.rmtree, cls.work)
+        # Staged like an ESPHome build, because its headers include each other relatively.
+        src = cls.work / 'src'
+        esphome = Path(SPEC.origin).parent if SPEC.origin else Path(next(iter(SPEC.submodule_search_locations)))
+        shutil.copytree(esphome, src / 'esphome', ignore=lambda d, names: [
+            n for n in names if not (Path(d) / n).is_dir() and not n.endswith(('.h', '.cpp'))])
+        shutil.copytree(HERE / 'stubs', src, dirs_exist_ok=True)
+
+        components = test_core.IDF / 'components'
+        psa = components / 'mbedtls/mbedtls/tf-psa-crypto'
+        shim = cls.work / 'shim/mbedtls'
+        shim.mkdir(parents=True)
+        for name in ('bignum', 'ecp'):
+            (shim / f'{name}.h').write_text(f'#include "mbedtls/private/{name}.h"\n')
+        library = test_core.cmake_library(psa, cls.work / 'psa', 'tfpsacrypto', f'-idirafter {shim.parent}')
+        include = [f'-I{p}' for p in (
+            src, COMPONENT, psa / 'include', psa / 'drivers/builtin/include', cls.work / 'psa/include',
+            components / 'bt/host/bluedroid/api/include/api', components / 'bt/include/esp32s3/include',
+            components / 'esp_common/include')]
+        cxx = ['g++', '-std=gnu++20', '-g', '-DUSE_ESP32', '-DESPHOME_LOG_LEVEL=5', '-fsanitize=address,undefined', '-fno-sanitize=vptr',
+               '-fno-sanitize-recover=all', *include]
+        cls.program = cls.work / 'harness'
+        test_core.run(*cxx, '-Wall', '-Wextra', '-Wno-unused-parameter', '-Werror', '-fno-exceptions', '-c',
+                      COMPONENT / 'sesame.cpp', '-o', cls.work / 'sesame.o')
+        test_core.run(*cxx, '-w', '-ffunction-sections', '-Wl,--gc-sections', HERE / 'harness.cpp', cls.work / 'sesame.o', *(src / 'esphome' / s for s in SOURCES),
+                      COMPONENT / 'psa_crypt.cpp', *sorted(COMPONENT.glob('upstream_*.cpp')), library,
+                      '-o', cls.program)
+
+    def setUp(self):
+        node = self.node = Process(self.program)
+        # Also fails the test on a sanitizer or leak report.
+        self.addCleanup(lambda: self.assertEqual(node.close(), 0))
+
+    def do(self, command):
+        return self.node(command)[1]
+
+    def feed(self, packets):
+        return [line for packet in packets for line in self.do('rx ' + packet.hex())]
+
+    def subscribe(self):
+        self.do('connect')
+        self.assertEqual(self.do('discover'), ['register 12 if 5'])
+        self.assertEqual(self.do('registered'), ['descr 13 0100 type 2', 'cache_clean'])
+
+    def login(self, nonce=b'abcd', init=True):
+        if init:
+            self.assertEqual(self.do('init ' + KEY), ['connection 0'])
+        self.subscribe()
+        peer = PythonLock(nonce)
+        self.assertEqual(tx(self.feed(peer.initial())), [b'\x03\x02' + peer.session[:4]])
+        self.assertEqual(self.do('written 13 0'), [])
+        self.assertEqual(self.feed(peer.login_response()), ['connection 1'])
+        return peer
+
+    def assert_dropped(self, lines):
+        self.assertIn('close', lines)
+        self.assertEqual(self.do('query'), ['node 1 client 1 state 0'])
+
+    # Setup
+
+    def test_bad_secret_fails_component(self):
+        self.assertIn('failed', self.do('init abcd'))
+
+    def test_secret_is_never_logged(self):
+        peer = self.login()
+        self.feed(peer.status())
+        self.do('lock')
+        self.do('dump')
+        logs = ' '.join(self.do('logs')).lower()
+        self.assertIn('session state 2', logs)
+        self.assertNotIn(KEY, logs)
+        self.assertNotIn(peer.session.hex(), logs)
+
+    def test_sensors_are_optional(self):
+        self.assertEqual(self.do(f'init {KEY} nosensors'), [])
+        self.subscribe()
+        peer = PythonLock(b'abcd')
+        self.feed(peer.initial() + peer.login_response())
+        self.assertEqual(self.feed(peer.status()), [f'lock {LOCKED}'])
+        self.assertEqual(self.do('disconnected'), ['cache_clean', f'lock {UNKNOWN}'])
+
+    # Subscription
+
+    def test_established_only_after_registration(self):
+        self.do('init ' + KEY)
+        self.do('connect')
+        self.do('discover')
+        self.assertEqual(self.do('query'), ['node 5 client 6 state 0'])
+        self.do('registered')
+        self.assertEqual(self.do('query'), ['node 6 client 6 state 0'])
+
+    def test_incomplete_gatt_table_drops_link(self):
+        self.do('init ' + KEY)
+        for table in ('-', 's', 'sr', 'st', 'str'):
+            with self.subTest(table):
+                self.do('table ' + table)
+                self.do('connect')
+                self.assert_dropped(self.do('discover'))
+                self.do('closed')
+
+    def test_registration_errors_drop_link(self):
+        self.do('init ' + KEY)
+        self.do('fail register')
+        self.do('connect')
+        self.assert_dropped(self.do('discover'))
+        self.do('closed')
+        self.do('connect')
+        self.do('discover')
+        self.assert_dropped(self.do('registered bad'))
+
+    def test_cccd_error_drops_link(self):
+        self.do('init ' + KEY)
+        self.subscribe()
+        self.assertEqual(self.do('written 99 3'), [])  # another node's descriptor
+        self.assert_dropped(self.do('written 13 3'))
+
+    def test_login_timeout_drops_link(self):
+        self.do('init ' + KEY)
+        self.subscribe()
+        self.assertEqual(self.do('advance 9000'), [])
+        self.assert_dropped(self.do('advance 2000'))
+
+    def test_failed_login_drops_link(self):
+        self.do('init ' + KEY)
+        self.subscribe()
+        peer = PythonLock(b'abcd')
+        self.feed(peer.initial())
+        lines = self.feed(peer.login_response(result=4))
+        self.assertNotIn('connection 1', lines)
+        self.assert_dropped(lines)
+
+    # State
+
+    def test_status_is_published(self):
+        peer = self.login()
+        self.assertEqual(self.do('query'), ['node 6 client 6 state 0'])
+        self.assertEqual(sorted(self.feed(peer.status())),
+                         sorted([f'lock {LOCKED}', 'pct 100', 'voltage 5.85', 'critical 0']))
+        self.assertIn(f'lock {UNLOCKED}', self.feed(peer.status(locked=False)))
+        self.assertIn('critical 1', self.feed(peer.status(critical=True)))
+        self.assertEqual(self.do('advance 60000'), [])
+
+    def test_critical_fault_is_jammed(self):
+        peer = self.login()
+        packet = peer.encrypt(b'\x08\x51' + (2925).to_bytes(2, 'little') + bytes(4) + bytes([0x08]))
+        self.assertIn(f'lock {JAMMED}', self.feed(packet))
+
+    def test_plaintext_status_is_not_trusted(self):
+        peer = self.login()
+        body = b'\x08\x51' + (2925).to_bytes(2, 'little') + bytes(4) + bytes([2])
+        self.assertEqual(self.feed(peer.fragments(body, 1)), [])
+        self.assertIn(f'lock {LOCKED}', self.feed(peer.status()))
+
+    def test_plaintext_login_is_not_trusted(self):
+        self.do('init ' + KEY)
+        self.subscribe()
+        peer = PythonLock(b'abcd')
+        forged = peer.fragments(bytes([7, 2, 0]) + bytes(4), 1)
+        self.assertEqual(self.feed(forged), [])
+        self.feed(peer.initial())
+        self.assertEqual(self.feed(forged), [])
+        self.assertEqual(self.do('lock'), [])
+        self.assertEqual(self.feed(peer.login_response()), ['connection 1'])
+
+    def test_other_and_empty_notifications_are_ignored(self):
+        peer = self.login()
+        packet = peer.status()[0].hex()
+        self.assertEqual(self.do(f'rx {packet} 20'), [])
+        self.assertEqual(self.do('rx 05'), [])
+        self.assertIn(f'lock {LOCKED}', self.do('rx ' + packet))
+
+    def test_corrupt_notification_drops_link(self):
+        peer = self.login()
+        self.feed(peer.status())
+        packet = peer.status(locked=False)[0]
+        lines = self.do('rx ' + (packet[:-1] + bytes([packet[-1] ^ 1])).hex())
+        self.assertNotIn(f'lock {UNLOCKED}', lines)
+        self.assertIn(f'lock {UNKNOWN}', lines)
+        self.assert_dropped(lines)
+
+    # Commands
+
+    def test_commands_wait_for_confirmation(self):
+        peer = self.login()
+        self.feed(peer.status(locked=False))
+        for verb, code, locked, state in (('lock', 0x52, True, LOCKED), ('unlock', 0x53, False, UNLOCKED)):
+            lines = self.do(verb)
+            self.assertEqual(peer.decrypt(tx(lines)), bytes([code, 7]) + b'ESPHome')
+            self.assertEqual(len(lines), len(tx(lines)))  # nothing published
+            self.assertEqual(self.do('written 10 0'), [])
+            self.assertIn(f'lock {state}', self.feed(peer.status(locked=locked)))
+
+    def test_only_lock_and_unlock(self):
+        self.login()
+        for command in ('open', 'state 0', 'state 3', 'state 4', 'state 7'):
+            self.assertEqual(self.do(command), [], command)
+
+    def test_commands_without_session_are_not_replayed(self):
+        self.do('init ' + KEY)
+        self.assertEqual(self.do('lock'), [])
+        self.subscribe()
+        self.assertEqual(self.do('lock'), [])
+        peer = PythonLock(b'abcd')
+        self.feed(peer.initial())
+        self.assertEqual(self.do('unlock'), [])
+        self.assertEqual(self.feed(peer.login_response()), ['connection 1'])
+        self.assertEqual(self.do('advance 1000'), [])
+
+    def test_failed_write_drops_link_without_replay(self):
+        self.login()
+        self.do('fail write')
+        self.assertEqual(self.do('lock'), [])
+        self.assertEqual(self.do('lock'), [])  # not sent on the broken session
+        self.assert_dropped(self.do('advance 0'))
+        self.do('closed')
+        self.login(b'wxyz', init=False)
+        self.assertEqual(self.do('advance 1000'), [])
+
+    def test_async_write_error_drops_link(self):
+        self.login()
+        self.do('lock')
+        self.assertEqual(self.do('written 99 85'), [])
+        self.assertEqual(self.do('written 10 ' + CONGESTED), [])  # Bluedroid: sent, channel now full
+        self.assert_dropped(self.do('written 10 85'))
+
+    def test_failed_command_from_automation_leaves_state_unknown(self):
+        for sensor in ('pct', 'voltage', 'critical', 'lock', 'connection'):
+            with self.subTest(sensor):
+                self.setUp()
+                self.do('init ' + KEY)
+                self.subscribe()
+                peer = PythonLock(b'abcd')
+                self.feed(peer.initial())
+                self.do('automate ' + sensor)  # its next update sends a command that fails
+                lines = self.feed(peer.login_response() + peer.status()) + self.do('advance 0')
+                self.assert_dropped(lines)
+                for name in ('pct', 'voltage', 'critical', 'lock', 'connection'):
+                    values = [line.split()[1] for line in lines if line.startswith(name + ' ')]
+                    self.assertIn(values[-1:], ([], ['nan'], ['none'], ['0']), lines)
+
+    # Disconnects
+
+    def test_disconnect_resets_and_reconnects(self):
+        peer = self.login()
+        self.feed(peer.status())
+        lines = self.do('disconnected')
+        self.assertEqual(sorted(lines), sorted(
+            ['cache_clean', 'connection 0', f'lock {UNKNOWN}', 'pct nan', 'voltage nan', 'critical none']))
+        self.assertEqual(self.do('lock'), [])
+        self.assertEqual(self.feed(peer.status()), [])
+        self.assertEqual(self.do('closed'), ['cache_clean'])
+        peer = self.login(b'wxyz', init=False)
+        self.assertIn(f'lock {UNLOCKED}', self.feed(peer.status(locked=False)))
+
+    def test_local_disconnect_blocks_commands_at_once(self):
+        peer = self.login()
+        self.feed(peer.status())
+        self.assertEqual(self.do('local_disconnect'), ['close'])
+        self.assertEqual(self.do('unlock'), [])
+        self.assertIn('connection 0', self.do('closed'))
+
+    def test_link_lost_without_events_resets(self):
+        for command in ('ble_disable', 'local_disconnect'):  # the second runs into the client's 10 s timeout
+            with self.subTest(command):
+                self.setUp()
+                peer = self.login()
+                self.feed(peer.status())
+                self.do(command)
+                lines = self.do('advance 11000')
+                self.assertIn('connection 0', lines)
+                self.assertIn(f'lock {UNKNOWN}', lines)
+
+    def test_late_registration_event_is_ignored(self):
+        self.do('init ' + KEY)
+        self.do('connect')
+        self.do('discover')
+        self.do('disconnected')
+        self.do('registered')
+        self.assertEqual(self.do('query'), ['node 1 client 1 state 0'])
+
+
+if __name__ == '__main__':
+    unittest.main()
