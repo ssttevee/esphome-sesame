@@ -148,6 +148,13 @@ packages:
         self.assertIn('sesame_5_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro,', cpp)
         self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5,', cpp)
 
+    def test_sesame_6_models(self):
+        cfg = self.two_clients().replace('sesame_5_us', 'sesame_6_pro')
+        cpp = self.validate(cfg + self.second_lock.replace('sesame_5_us', 'sesame_6'), generate=True)
+        self.assertTrue('sesame_5_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_6_pro,' in cpp)
+        self.assertTrue('->set_secret(libsesame3bt::Sesame::model_t::sesame_6,' in cpp)
+        self.validate(self.example.replace('sesame_5_us', 'sesame_bot_3'), error='sesame_5_us')
+
     def test_wrong_model(self):
         self.validate(self.example.replace('sesame_5_us', 'sesame_4'), error='sesame_5_us')
 

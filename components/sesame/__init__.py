@@ -1,4 +1,4 @@
-"""Sesame 5 series via ESPHome's native BLE client."""
+"""Sesame 5 and 6 series locks via ESPHome's native BLE client."""
 import re
 
 import esphome.codegen as cg
@@ -18,7 +18,9 @@ DEPENDENCIES = ['esp32', 'ble_client']
 MULTI_CONF = True
 
 SesameModel = cg.global_ns.namespace('libsesame3bt').namespace('Sesame').enum('model_t', is_class=True)
-MODELS = {name: getattr(SesameModel, name) for name in ('sesame_5', 'sesame_5_pro', 'sesame_5_us')}
+MODELS = {name: getattr(SesameModel, name) for name in (
+    'sesame_5', 'sesame_5_pro', 'sesame_5_us', 'sesame_6', 'sesame_6_pro',
+)}
 
 SesameLock = cg.esphome_ns.namespace('sesame').class_(
     'SesameLock', lock.Lock, cg.Component, ble_client.BLEClientNode
