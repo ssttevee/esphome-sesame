@@ -60,6 +60,16 @@ class UpdateTest(unittest.TestCase):
         git(self.core, 'checkout', '-q', '--detach', self.pin['revision'])
         return target
 
+    def test_dirty_submodule_is_not_moved(self):
+        target = self.new_release()
+        scratch = self.core / 'local-notes'
+        scratch.write_text('keep me')
+        result = self.update(target, '--apply')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('vendor/core', result.stderr)
+        self.assertEqual(scratch.read_text(), 'keep me')
+        self.unchanged()
+
     def test_only_apply_moves_pin_and_both_sets_of_hashes(self):
         target = self.new_release()
         preview = self.update('v99.0.0')

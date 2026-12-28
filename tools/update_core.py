@@ -34,6 +34,9 @@ def candidate(ref):
 
 
 def apply(revision, text):
+    if core.git(core.ROOT, 'status', '--porcelain', '--ignore-submodules=none',
+                '--untracked-files=all', '--', LOCK.name, 'vendor/core'):
+        raise core.PrepareError('Clean core.lock.json and vendor/core before applying')
     with tempfile.TemporaryDirectory(dir=core.ROOT) as directory:
         pending = Path(directory) / LOCK.name
         pending.write_text(text)
