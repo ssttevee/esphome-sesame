@@ -216,11 +216,14 @@ static void automate(const char *sensor) {
   lock_.unlock();
 }
 
-static void init(const std::string &secret, bool sensors) {
+static void init(const std::string &secret, const std::string &option) {
+  using Model = libsesame3bt::Sesame::model_t;
+  const bool sensors = option != "nosensors";
+  const auto model = option == "pro" ? Model::sesame_5_pro : option == "standard" ? Model::sesame_5 : Model::sesame_5_us;
   client.set_address(0x112233445566ULL);
   client.set_auto_connect(true);
   client.register_ble_node(&lock_);
-  lock_.set_secret(secret);
+  lock_.set_secret(model, secret);
   lock_.add_on_state_callback([](lock::LockState state) {
     printf("lock %d\n", state);
     automate("lock");
@@ -266,7 +269,7 @@ int main() {
     in >> cmd >> a >> b;
     esp_ble_gattc_cb_param_t p{};
     if (cmd == "init") {
-      init(a, b != "nosensors");
+      init(a, b);
     } else if (cmd == "table") {
       has_service = a.find('s') != std::string::npos;
       has_tx = a.find('t') != std::string::npos;

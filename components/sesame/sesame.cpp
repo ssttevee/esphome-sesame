@@ -39,8 +39,8 @@ SesameLock::SesameLock() : core_(*this) {
   this->core_.set_status_callback([this](auto &, const Status &status) { this->on_status_(status); });
 }
 
-void SesameLock::set_secret(const std::string &hex) {
-  if (this->core_.begin(Sesame::model_t::sesame_5_us) == result_t::success)
+void SesameLock::set_secret(Sesame::model_t model, const std::string &hex) {
+  if (this->core_.begin(model) == result_t::success)
     this->core_.set_keys("", hex);  // setup() checks is_key_set()
 }
 
@@ -54,7 +54,7 @@ void SesameLock::setup() {
 }
 
 void SesameLock::dump_config() {
-  LOG_LOCK("", "Sesame 5 US", this);
+  LOG_LOCK("", "Sesame 5 series", this);
   LOG_SENSOR("  ", "Battery Level", this->battery_pct_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
   LOG_SENSOR("  ", "Connection Uptime", this->connection_uptime_);

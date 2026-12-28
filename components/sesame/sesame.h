@@ -15,7 +15,7 @@
 
 namespace esphome::sesame {
 
-/// Sesame 5 US lock on ESPHome's native BLE client.
+/// Sesame 5 series lock on ESPHome's native BLE client.
 class SesameLock : public lock::Lock,
                    public Component,
                    public ble_client::BLEClientNode,
@@ -23,7 +23,7 @@ class SesameLock : public lock::Lock,
  public:
   SesameLock();
 
-  void set_secret(const std::string &hex);
+  void set_secret(libsesame3bt::Sesame::model_t model, const std::string &hex);
   void set_battery_pct(sensor::Sensor *sensor) { this->battery_pct_ = sensor; }
   void set_battery_voltage(sensor::Sensor *sensor) { this->battery_voltage_ = sensor; }
   void set_battery_critical(binary_sensor::BinarySensor *sensor) { this->battery_critical_ = sensor; }

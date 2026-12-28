@@ -239,8 +239,18 @@ class TransportTest(unittest.TestCase):
     # Commands
 
     def test_commands_wait_for_confirmation(self):
-        peer = self.login()
-        self.feed(peer.status(locked=False))
+        self.check_commands(self.login())
+
+    def test_pro_commands(self):
+        self.do(f'init {KEY} pro')
+        self.check_commands(self.login(init=False))
+
+    def test_standard_commands(self):
+        self.do(f'init {KEY} standard')
+        self.check_commands(self.login(init=False))
+
+    def check_commands(self, peer):
+        self.assertIn('voltage 5.85', self.feed(peer.status(locked=False)))
         for verb, code, locked, state in (('lock', 0x52, True, LOCKED), ('unlock', 0x53, False, UNLOCKED)):
             lines = self.do(verb)
             self.assertEqual(peer.decrypt(tx(lines)), bytes([code, 7]) + b'ESPHome')

@@ -1,4 +1,4 @@
-"""Sesame 5 US via ESPHome's native BLE client."""
+"""Sesame 5 series via ESPHome's native BLE client."""
 import re
 
 import esphome.codegen as cg
@@ -16,6 +16,9 @@ AUTO_LOAD = ['lock', 'sensor', 'binary_sensor']
 DEPENDENCIES = ['esp32', 'ble_client']
 MULTI_CONF = True
 
+SesameModel = cg.global_ns.namespace('libsesame3bt').namespace('Sesame').enum('model_t', is_class=True)
+MODELS = {name: getattr(SesameModel, name) for name in ('sesame_5', 'sesame_5_pro', 'sesame_5_us')}
+
 SesameLock = cg.esphome_ns.namespace('sesame').class_(
     'SesameLock', lock.Lock, cg.Component, ble_client.BLEClientNode
 )
@@ -29,7 +32,7 @@ def validate_key(value):
 
 
 CONFIG_SCHEMA = cv.Schema({
-    cv.Required(CONF_MODEL): cv.one_of('sesame_5_us'),
+    cv.Required(CONF_MODEL): cv.enum(MODELS),
     cv.Required('secret'): cv.sensitive(validate_key),
     cv.Required('lock'): lock.lock_schema(SesameLock),
     cv.Optional('battery_pct'): sensor.sensor_schema(
@@ -82,7 +85,7 @@ async def to_code(config):
     client = fv.get_declaring_config(config[ble_client.CONF_BLE_CLIENT_ID], CORE.config)
     if client[ble_client.CONF_AUTO_CONNECT]:
         cg.add(var.set_reconnect_backoff(True))
-    cg.add(var.set_secret(config['secret']))
+    cg.add(var.set_secret(config[CONF_MODEL], config['secret']))
     for key in ('battery_pct', 'battery_voltage', 'connection_uptime', 'reconnect_count'):
         if key in config:
             entity = await sensor.new_sensor(config[key])

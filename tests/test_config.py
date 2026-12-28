@@ -111,6 +111,13 @@ external_components:''')
     def test_invalid_key(self):
         self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')
 
+    def test_mixed_models(self):
+        config = self.two_clients().replace('sesame_5_us', 'sesame_5_pro')
+        config += self.second_lock.replace('sesame_5_us', 'sesame_5')
+        cpp = self.validate(config, generate=True)
+        self.assertIn('sesame_5_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro,', cpp)
+        self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5,', cpp)
+
     def test_wrong_model(self):
         self.validate(self.example.replace('sesame_5_us', 'sesame_4'), error='sesame_5_us')
 
