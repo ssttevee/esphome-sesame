@@ -55,12 +55,14 @@ class SesameLock : public lock::Lock,
   binary_sensor::BinarySensor *battery_critical_{nullptr};
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
   uint32_t phase_started_{0};  // subscription, then login
+  uint32_t command_started_{0};
   uint16_t tx_handle_{0};
   uint16_t rx_handle_{0};
   uint16_t cccd_handle_{0};
   bool linked_{false};
   bool command_failed_{false};
-  bool has_status_{false};
+  lock::LockState reported_{lock::LOCK_STATE_NONE};  // by the lock in this session
+  lock::LockState pending_{lock::LOCK_STATE_NONE};   // commanded, not reported yet
 };
 
 }  // namespace esphome::sesame

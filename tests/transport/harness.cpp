@@ -201,12 +201,13 @@ static void close_event() {
 }
 
 static std::string automation;
+static bool automation_fails;
 
 static void automate(const char *sensor) {
   if (automation != sensor)
     return;
   automation.clear();
-  fail_next["write"] = 1;
+  fail_next["write"] = automation_fails;
   lock_.unlock();
 }
 
@@ -268,8 +269,9 @@ int main() {
       has_cccd = a.find('c') != std::string::npos;
     } else if (cmd == "fail") {
       fail_next[a] = 1;
-    } else if (cmd == "automate") {
+    } else if (cmd == "automate") {  // automate <sensor> [ok]: unlock on its next update
       automation = a;
+      automation_fails = b != "ok";
     } else if (cmd == "connect") {
       client.connect();
       p.connect.conn_id = CONN;

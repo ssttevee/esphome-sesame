@@ -241,6 +241,42 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(self.do('written 10 0'), [])
             self.assertIn(f'lock {state}', self.feed(peer.status(locked=locked)))
 
+    def test_unconfirmed_command_drops_link_without_replay(self):
+        peer = self.login()
+        self.feed(peer.status())
+        self.do('unlock')
+        self.assertNotIn('close', self.do('advance 6000'))
+        self.feed(peer.status())  # still turning
+        self.do('unlock')  # does not extend the deadline
+        lines = self.do('advance 6000')
+        self.assertIn(f'lock {UNKNOWN}', lines)
+        self.assert_dropped(lines)
+        self.do('closed')
+        peer = self.login(b'wxyz', init=False)
+        self.assertEqual(tx(self.feed(peer.status())), [])
+        self.assertEqual(self.do('advance 60000'), [])
+
+    def test_answered_commands_keep_link(self):
+        peer = self.login()
+        fault = b'\x08\x51' + (2925).to_bytes(2, 'little') + bytes(4) + bytes([0x08])
+        self.feed(peer.status())
+        self.do('lock')  # already locked, so the lock has nothing to report
+        self.assertEqual(self.do('advance 60000'), [])
+        for answer in (lambda: peer.status(locked=False), lambda: peer.encrypt(fault)):
+            self.do('unlock')
+            self.feed(answer())
+            self.assertEqual(self.do('advance 60000'), [])
+            self.feed(peer.status())
+
+    def test_command_from_automation_sees_new_state(self):
+        for sensor in ('pct', 'voltage', 'critical', 'lock'):
+            with self.subTest(sensor):
+                self.setUp()
+                peer = self.login()
+                self.do(f'automate {sensor} ok')  # unlocks when the status arrives
+                self.assertEqual(len(tx(self.feed(peer.status(locked=False)))), 1)
+                self.assertEqual(self.do('advance 60000'), [])
+
     def test_only_lock_and_unlock(self):
         self.login()
         for command in ('open', 'state 0', 'state 3', 'state 4', 'state 7'):

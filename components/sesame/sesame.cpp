@@ -21,6 +21,7 @@ ESPHOME_LOG_TAG(TAG, "sesame");
 static constexpr const char *HISTORY_TAG = "ESPHome";
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
 static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
+static constexpr uint32_t COMMAND_TIMEOUT_MS = 10000;
 
 // First byte of every packet: bit 0 starts a message, bits 1-2 are 0 (more follows), 1 (plain) or 2 (encrypted).
 static constexpr uint8_t PACKET_KIND_MASK = 0x06;
@@ -66,8 +67,12 @@ void SesameLock::loop() {
   } else if (!this->core_.is_session_active()) {
     if (millis() - this->phase_started_ > LOGIN_TIMEOUT_MS)
       this->fail_("login timeout");
-  } else if (!this->has_status_ && millis() - this->phase_started_ > FIRST_STATUS_TIMEOUT_MS) {
-    this->fail_("no status after login");
+  } else if (this->reported_ == lock::LOCK_STATE_NONE) {
+    if (millis() - this->phase_started_ > FIRST_STATUS_TIMEOUT_MS)
+      this->fail_("no status after login");
+  } else if (this->pending_ != lock::LOCK_STATE_NONE && millis() - this->command_started_ > COMMAND_TIMEOUT_MS) {
+    // Never sent again: a late unlock is worse than a lost one. The next session reports the real state.
+    this->fail_("command not confirmed");
   }
 }
 
@@ -176,8 +181,14 @@ void SesameLock::control(const lock::LockCall &call) {
   const auto result =
       *target == lock::LOCK_STATE_LOCKED ? this->core_.lock(HISTORY_TAG) : this->core_.unlock(HISTORY_TAG);
   // An automation may have called this from inside a core callback, so loop() drops the link.
-  if (result != result_t::success)
+  if (result != result_t::success) {
     this->command_failed_ = true;
+  } else if (*target == this->reported_) {
+    this->pending_ = lock::LOCK_STATE_NONE;  // the lock has no change to report
+  } else if (*target != this->pending_) {
+    this->pending_ = *target;
+    this->command_started_ = millis();
+  }
 }
 
 void SesameLock::on_core_state_(state_t state) {
@@ -190,24 +201,28 @@ void SesameLock::on_core_state_(state_t state) {
 void SesameLock::on_status_(const Status &status) {
   if (!this->core_.is_session_active())
     return;
-  this->has_status_ = true;
+  // Before anything is published: automations may send a command from here.
+  if (status.is_critical()) {
+    this->reported_ = lock::LOCK_STATE_JAMMED;
+  } else {
+    this->reported_ = status.in_lock() ? lock::LOCK_STATE_LOCKED : lock::LOCK_STATE_UNLOCKED;
+  }
+  if (this->reported_ == this->pending_ || this->reported_ == lock::LOCK_STATE_JAMMED)
+    this->pending_ = lock::LOCK_STATE_NONE;
   PUBLISH_STATE(this->battery_pct_, status.battery_pct());
   PUBLISH_STATE(this->battery_voltage_, status.voltage());
   PUBLISH_STATE(this->battery_critical_, status.battery_critical());
-  if (status.is_critical()) {
-    this->publish_state(lock::LOCK_STATE_JAMMED);
-  } else {
-    this->publish_state(status.in_lock() ? lock::LOCK_STATE_LOCKED : lock::LOCK_STATE_UNLOCKED);
-  }
+  this->publish_state(this->reported_);
 }
 
 void SesameLock::reset_() {
   this->linked_ = false;
   this->command_failed_ = false;
   this->core_.on_disconnected();
-  if (!this->has_status_)
+  this->pending_ = lock::LOCK_STATE_NONE;
+  if (this->reported_ == lock::LOCK_STATE_NONE)
     return;
-  this->has_status_ = false;
+  this->reported_ = lock::LOCK_STATE_NONE;
   this->publish_state(lock::LOCK_STATE_NONE);
   PUBLISH_STATE(this->battery_pct_, NAN);
   PUBLISH_STATE(this->battery_voltage_, NAN);
