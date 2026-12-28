@@ -3,6 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
+
+const models = [[5, 'sesame_5'], [7, 'sesame_5_pro'], [16, 'sesame_5_us'],
+  [20, 'sesame_6'], [21, 'sesame_6_pro']];
+for (const [id, model] of models) {
+  test(`Manager share with raw Base64: ${model}`, async () => {
+    const device = uuid.replace('00', id.toString(16).padStart(2, '0'));
+    const qr = `ssm://UI?t=sk&sk=${payload(id, device)}&l=1`;
+    assert.deepEqual({ ...await window.SesameQR.parse(qr) }, {
+      uuid: device, model, secret, mac: oracle(device), name: '',
+    });
+  });
+}
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 

@@ -1,7 +1,10 @@
 // Classic browser script. No requests, storage or logging.
 (() => {
   'use strict';
-  const models = new Map([[7, 'sesame_5_pro']]);
+  const models = new Map([
+    [5, 'sesame_5'], [7, 'sesame_5_pro'], [16, 'sesame_5_us'],
+    [20, 'sesame_6'], [21, 'sesame_6_pro'],
+  ]);
   const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 
   // RFC 4493 doubling for the two CMAC subkeys, big-endian.
@@ -44,7 +47,7 @@
       // iOS leaves literal '+' in standard Base64. Do not apply form decoding.
       try { fields.set(key, decodeURIComponent(value)); } catch { throw invalid; }
     }
-    if (fields.get('t') !== 'sk' || fields.get('l') !== '0') throw invalid;
+    if (fields.get('t') !== 'sk' || !['0', '1'].includes(fields.get('l'))) throw invalid;
     const encoded = fields.get('sk') || '';
     if (!/^[A-Za-z0-9+/]{52}$/.test(encoded)) throw invalid;
     const data = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
