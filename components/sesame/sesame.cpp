@@ -20,6 +20,7 @@ ESPHOME_LOG_TAG(TAG, "sesame");
 
 static constexpr const char *HISTORY_TAG = "ESPHome";
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
+static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
 
 // First byte of every packet: bit 0 starts a message, bits 1-2 are 0 (more follows), 1 (plain) or 2 (encrypted).
 static constexpr uint8_t PACKET_KIND_MASK = 0x06;
@@ -62,8 +63,11 @@ void SesameLock::loop() {
     this->reset_();
   } else if (this->command_failed_) {
     this->fail_("sending a command failed");
-  } else if (!this->core_.is_session_active() && millis() - this->login_started_ > LOGIN_TIMEOUT_MS) {
-    this->fail_("login timeout");
+  } else if (!this->core_.is_session_active()) {
+    if (millis() - this->phase_started_ > LOGIN_TIMEOUT_MS)
+      this->fail_("login timeout");
+  } else if (!this->has_status_ && millis() - this->phase_started_ > FIRST_STATUS_TIMEOUT_MS) {
+    this->fail_("no status after login");
   }
 }
 
@@ -128,7 +132,7 @@ void SesameLock::subscribe_() {
   this->tx_handle_ = tx->handle;
   this->rx_handle_ = rx->handle;
   this->cccd_handle_ = cccd->handle;
-  this->login_started_ = millis();
+  this->phase_started_ = millis();
   this->linked_ = true;
   // Holds the service release until the registration completes, then BLEClientBase writes the CCCD.
   if (this->parent()->register_for_notify(this->rx_handle_) != ESP_OK)
@@ -178,6 +182,8 @@ void SesameLock::control(const lock::LockCall &call) {
 
 void SesameLock::on_core_state_(state_t state) {
   ESP_LOGD(TAG, "Session state %d", static_cast<int>(state));
+  if (state == state_t::active)
+    this->phase_started_ = millis();
   PUBLISH_STATE(this->connection_sensor_, state == state_t::active);
 }
 

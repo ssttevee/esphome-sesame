@@ -54,7 +54,7 @@ class SesameLock : public lock::Lock,
   sensor::Sensor *battery_voltage_{nullptr};
   binary_sensor::BinarySensor *battery_critical_{nullptr};
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
-  uint32_t login_started_{0};
+  uint32_t phase_started_{0};  // subscription, then login
   uint16_t tx_handle_{0};
   uint16_t rx_handle_{0};
   uint16_t cccd_handle_{0};

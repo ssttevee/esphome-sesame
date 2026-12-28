@@ -160,6 +160,17 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(self.do('advance 9000'), [])
         self.assert_dropped(self.do('advance 2000'))
 
+    def test_missing_first_status_drops_link(self):
+        self.do('init ' + KEY)
+        self.subscribe()
+        self.do('advance 9000')
+        peer = PythonLock(b'abcd')
+        self.feed(peer.initial() + peer.login_response())
+        self.assertEqual(self.do('advance 9000'), [])  # the login's time does not count
+        lines = self.do('advance 2000')
+        self.assertIn('connection 0', lines)
+        self.assert_dropped(lines)
+
     def test_failed_login_drops_link(self):
         self.do('init ' + KEY)
         self.subscribe()
