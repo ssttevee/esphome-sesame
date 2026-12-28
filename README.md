@@ -1,6 +1,6 @@
-# Sesame 5 US for ESPHome
+# Sesame 5 series for ESPHome
 
-Lock and unlock your **Sesame 5 US** from Home Assistant using a Wi-Fi ESP32 placed near the lock. The ESP32 talks to the lock over Bluetooth and to Home Assistant over Wi-Fi. You don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
+Lock and unlock your **Sesame 5, 5 Pro or 5 US** from Home Assistant using a Wi-Fi ESP32 near the lock. The ESP32 talks to the lock over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
 
 ## TL;DR: add Sesame to an existing ESP32
 
@@ -13,16 +13,23 @@ sesame_mac: "AA:BB:CC:DD:EE:FF"
 sesame_secret: "REPLACE_WITH_YOUR_32_HEX_CHARACTER_KEY"
 ```
 
-Paste this into the device YAML and select **Install**. If `substitutions:` or `packages:` already exists, merge the entries instead of repeating the headings.
+Paste this into the device YAML, set `sesame_model` to match your lock and select **Install**. If `substitutions:` or `packages:` already exists, merge the entries instead of repeating the headings.
 
 ```yaml
 substitutions:
+  sesame_model: sesame_5_us  # or sesame_5_pro or sesame_5
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 
 packages:
   sesame: !include packages/sesame.yaml
 ```
+
+| Lock | `sesame_model` | Tested with |
+| --- | --- | --- |
+| Sesame 5 Pro | `sesame_5_pro` | Simulated lock |
+| Sesame 5 | `sesame_5` | Simulated lock |
+| Sesame 5 US | `sesame_5_us` (default) | Physical and simulated locks |
 
 To rename the lock and its sensors, add `sesame_name: Front Door` under `substitutions:`. The default is `Sesame Lock`.
 
@@ -64,6 +71,7 @@ ota:
     encryption:
 
 substitutions:
+  sesame_model: sesame_5_us  # or sesame_5_pro or sesame_5
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 
@@ -103,6 +111,7 @@ Once a [distribution tag](https://github.com/ssttevee/esphome-sesame/releases) i
 ```yaml
 substitutions:
   sesame_version: RELEASE_TAG
+  sesame_model: sesame_5_us  # or sesame_5_pro or sesame_5
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 
@@ -118,13 +127,13 @@ Use a BLE scanner near the lock to read its advertised address. If you know its 
 
 ### The ESP32 is online but the lock is unavailable
 
-Move the ESP32 closer, close the Sesame app on nearby phones and check the lock's Bluetooth address. Open **Logs** in Device Builder. For repeated login failures, check the model and secret. Only `sesame_5_us` is supported, not the 5 Pro or older OS2 locks.
+Move the ESP32 closer, close the Sesame app on nearby phones and check the lock's Bluetooth address. Open **Logs** in Device Builder. For repeated login failures, check the model and secret. Older OS2 locks are not supported.
 
 After three consecutive sessions without a status report, automatic reconnects pause for 10 seconds. The delay doubles up to 160 seconds and resets after a valid report.
 
 ### Duplicate BLE client or lock
 
-The package is for one lock per node and reserves `sesame_ble_client`. Remove any manual Sesame declaration or BLE client for the same lock. To customize individual entities or use your own client ID, start from the [package source](packages/sesame.yaml) instead of importing it twice.
+The package sets up one lock and reserves `sesame_ble_client`. For multiple locks, use the [package source](packages/sesame.yaml) as a guide instead of importing it twice. Declare `external_components` once. Give each lock its own `ble_client` ID and MAC address, then add one `sesame` entry per lock with the matching `ble_client_id`, `model`, `secret` and distinct entity names. You can mix models on the same ESP32.
 
 ### The lock state becomes unknown after a command
 
@@ -134,7 +143,7 @@ Check the bolt and wait for a fresh report before trying again. The ESP32 discon
 
 1. Back up your YAML and make sure you can flash over USB. Keep your node name, network configuration and API key.
 2. Remove the old `sesame` and `sesame_ble` imports and old lock declaration. Remove NimBLE SDK options, CMAC flags and PlatformIO overrides used only by the old integration. Select ESP-IDF.
-3. Convert the UUID to the lock's Bluetooth address, reuse the lock secret and add the package. Set `sesame_name` to match the old lock name if desired.
+3. Convert the UUID to the lock's Bluetooth address, reuse the lock secret and add the package. Copy your old `model` value into `sesame_model` under `substitutions:`. Set `sesame_name` to match the old lock name if desired.
 4. Check Home Assistant entity IDs and physical lock state before re-enabling automations. See [security precautions](SECURITY.md).
 
 ## Development
