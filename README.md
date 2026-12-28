@@ -1,6 +1,6 @@
 # Sesame 5 US for ESPHome
 
-Lock and unlock your **Sesame 5 US** from Home Assistant using a Wi-Fi ESP32 placed near the lock. The ESP32 talks to the lock over Bluetooth and to Home Assistant over Wi-Fi. You don't need a separate Bluetooth proxy.
+Lock and unlock your **Sesame 5 US** from Home Assistant using a Wi-Fi ESP32 placed near the lock. The ESP32 talks to the lock over Bluetooth and to Home Assistant over Wi-Fi. You don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
 
 ## Quick start
 
