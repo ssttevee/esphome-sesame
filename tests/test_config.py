@@ -14,6 +14,7 @@ class ConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
             shutil.copytree(ROOT / 'components', here / 'components')
+            shutil.copyfile(ROOT / 'bench.yaml', here / 'bench.yaml')
             (here / 'node.yaml').write_text(config)
             (here / 'secrets.yaml').write_text(
                 "sesame_mac: 'CA:FE:BA:BE:12:34'\n"
@@ -41,6 +42,11 @@ class ConfigTest(unittest.TestCase):
 
     def test_lock_only(self):
         self.validate(self.example.split('    battery_pct:')[0])
+
+    def test_bench_package(self):
+        text = self.validate('packages:\n  bench: !include bench.yaml\n' + self.example)
+        for label in ('Link RSSI', 'Free Heap', 'Minimum Heap', 'Node Uptime', 'Bench BLE'):
+            self.assertIn('name: Sesame ' + label, text)
 
     def test_invalid_key(self):
         self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')

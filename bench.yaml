@@ -1,0 +1,33 @@
+# Optional single-client bench package. Do not enable on an installed lock.
+# The switch deliberately lets a tester take BLE offline for recovery tests.
+# Include via packages: {bench: !include bench.yaml} on the example node.
+debug:
+  update_interval: 30s
+
+sensor:
+  - platform: ble_client
+    type: rssi
+    ble_client_id: front_door_ble
+    name: Sesame Link RSSI
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 30s
+  - platform: debug
+    free:
+      name: Sesame Free Heap
+      disabled_by_default: true
+    min_free:
+      name: Sesame Minimum Heap
+      disabled_by_default: true
+  - platform: uptime
+    type: seconds
+    name: Sesame Node Uptime
+    update_interval: 30s
+    disabled_by_default: true
+
+switch:
+  - platform: ble_client
+    ble_client_id: front_door_ble
+    name: Sesame Bench BLE
+    entity_category: config
+    disabled_by_default: true
