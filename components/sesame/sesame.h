@@ -28,6 +28,9 @@ class SesameLock : public lock::Lock,
   void set_battery_voltage(sensor::Sensor *sensor) { this->battery_voltage_ = sensor; }
   void set_battery_critical(binary_sensor::BinarySensor *sensor) { this->battery_critical_ = sensor; }
   void set_connection_sensor(binary_sensor::BinarySensor *sensor) { this->connection_sensor_ = sensor; }
+  /// Pause automatic reconnects after repeated failures. Only for a client with auto_connect on: that setting
+  /// cannot be read back, and the end of a pause turns it on.
+  void set_reconnect_backoff(bool enabled) { this->backoff_enabled_ = enabled; }
 
   void setup() override;
   /// Overrides both Component::loop() and BLEClientNode::loop(), so it runs up to twice per main loop pass.
@@ -44,6 +47,9 @@ class SesameLock : public lock::Lock,
   void on_notify_(const uint8_t *data, uint16_t size);
   void on_core_state_(libsesame3bt::core::state_t state);
   void on_status_(const libsesame3bt::core::Status &status);
+  /// Count a session that ended without a status, and pause reconnects after several in a row.
+  void count_failure_();
+  void end_backoff_();
   /// Forget the session and everything it reported.
   void reset_();
   /// Forget the session and drop the link. Never call it from a core callback.
@@ -56,11 +62,15 @@ class SesameLock : public lock::Lock,
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
   uint32_t phase_started_{0};  // subscription, then login
   uint32_t command_started_{0};
+  uint32_t backoff_started_{0};
+  uint32_t backoff_ms_{0};  // 0: not paused
   uint16_t tx_handle_{0};
   uint16_t rx_handle_{0};
   uint16_t cccd_handle_{0};
+  uint8_t failures_{0};
   bool linked_{false};
   bool command_failed_{false};
+  bool backoff_enabled_{false};
   lock::LockState reported_{lock::LOCK_STATE_NONE};  // by the lock in this session
   lock::LockState pending_{lock::LOCK_STATE_NONE};   // commanded, not reported yet
 };

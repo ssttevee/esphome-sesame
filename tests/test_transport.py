@@ -365,6 +365,103 @@ class TransportTest(unittest.TestCase):
         self.do('registered')
         self.assertEqual(self.do('query'), ['node 1 client 1 state 0'])
 
+    # Reconnect backoff
+
+    def fail_session(self):
+        self.subscribe()
+        self.assert_dropped(self.do('advance 11000'))
+        self.do('closed')
+
+    def reconnects(self):
+        return self.do('advertise') == ['found 1']
+
+    def start_backoff(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        for _ in range(3):
+            self.assertTrue(self.reconnects())
+            self.fail_session()
+        self.assertFalse(self.reconnects())
+
+    def test_repeated_failures_pause_reconnects_up_to_a_cap(self):
+        self.start_backoff()
+        for seconds in (10, 20, 40, 80, 160, 160, 160):
+            self.do(f'advance {seconds * 1000 - 1000}')
+            self.assertFalse(self.reconnects(), seconds)
+            self.do('advance 2000')
+            self.assertTrue(self.reconnects(), seconds)
+            self.fail_session()
+
+    def test_status_ends_backoff(self):
+        self.start_backoff()
+        peer = self.login(init=False)  # connected by hand during the pause
+        self.feed(peer.status())
+        self.do('disconnected')
+        self.do('closed')
+        for _ in range(3):
+            self.assertTrue(self.reconnects())
+            self.fail_session()
+        self.do('advance 11000')  # back to the shortest pause
+        self.assertTrue(self.reconnects())
+
+    def test_lock_hanging_up_before_status_counts_as_failure(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        for _ in range(3):
+            self.assertTrue(self.reconnects())
+            self.subscribe()
+            self.do('disconnected')
+            self.do('closed')
+        self.assertFalse(self.reconnects())
+
+    def test_failed_discovery_counts_as_failure(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        self.do('table -')
+        for _ in range(3):
+            self.assertTrue(self.reconnects())
+            self.do('connect')
+            self.assert_dropped(self.do('discover'))
+            self.do('closed')
+        self.assertFalse(self.reconnects())
+
+    def test_dropped_links_after_status_do_not_pause(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        for _ in range(5):
+            self.feed(self.login(init=False).status())
+            self.do('disconnected')
+            self.do('closed')
+            self.assertTrue(self.reconnects())
+
+    def test_backoff_leaves_disabled_client_disabled(self):
+        self.start_backoff()
+        self.do('enable 0')
+        self.do('advance 200000')
+        self.assertFalse(self.reconnects())
+        self.do('enable 1')
+        self.assertTrue(self.reconnects())
+
+    def test_disabling_client_is_not_a_failure(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        for _ in range(4):
+            self.subscribe()
+            self.do('enable 0')
+            self.do('closed')
+            self.do('enable 1')
+            self.assertTrue(self.reconnects())
+
+    def test_without_backoff_auto_connect_is_untouched(self):
+        self.do('init ' + KEY)
+        for auto_connect in (True, False):
+            self.do(f'auto_connect {int(auto_connect)}')
+            for _ in range(4):
+                self.fail_session()
+                self.assertEqual(self.reconnects(), auto_connect)
+            self.do('advance 200000')
+            self.assertEqual(self.reconnects(), auto_connect)
+
 
 if __name__ == '__main__':
     unittest.main()

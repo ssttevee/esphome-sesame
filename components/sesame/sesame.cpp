@@ -22,6 +22,10 @@ static constexpr const char *HISTORY_TAG = "ESPHome";
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
 static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
 static constexpr uint32_t COMMAND_TIMEOUT_MS = 10000;
+// Sessions in a row without a status: the third one pauses reconnects for 10 s, the seventh and later for 160 s.
+static constexpr uint8_t BACKOFF_FAILURES = 3;
+static constexpr uint8_t BACKOFF_MAX_FAILURES = 7;
+static constexpr uint32_t BACKOFF_MS = 10000;
 
 // First byte of every packet: bit 0 starts a message, bits 1-2 are 0 (more follows), 1 (plain) or 2 (encrypted).
 static constexpr uint8_t PACKET_KIND_MASK = 0x06;
@@ -57,6 +61,8 @@ void SesameLock::dump_config() {
 }
 
 void SesameLock::loop() {
+  if (this->backoff_ms_ != 0 && millis() - this->backoff_started_ > this->backoff_ms_)
+    this->end_backoff_();
   if (!this->linked_)
     return;
   // The client can also go down without an event for its nodes: BLE disabled, or its own disconnect timeout.
@@ -201,6 +207,8 @@ void SesameLock::on_core_state_(state_t state) {
 void SesameLock::on_status_(const Status &status) {
   if (!this->core_.is_session_active())
     return;
+  this->failures_ = 0;
+  this->end_backoff_();
   // Before anything is published: automations may send a command from here.
   if (status.is_critical()) {
     this->reported_ = lock::LOCK_STATE_JAMMED;
@@ -215,7 +223,31 @@ void SesameLock::on_status_(const Status &status) {
   this->publish_state(this->reported_);
 }
 
+void SesameLock::count_failure_() {
+  // Disabling the client also ends a session early.
+  if (!this->backoff_enabled_ || !this->parent()->enabled)
+    return;
+  if (this->failures_ < BACKOFF_MAX_FAILURES)
+    this->failures_++;
+  if (this->failures_ < BACKOFF_FAILURES)
+    return;
+  this->backoff_ms_ = BACKOFF_MS << (this->failures_ - BACKOFF_FAILURES);
+  this->backoff_started_ = millis();
+  // Unlike set_enabled(), this neither overrides nor shows up in the user's client switch.
+  this->parent()->set_auto_connect(false);
+  ESP_LOGW(TAG, "Repeated failures, next connection in %u s", static_cast<unsigned>(this->backoff_ms_ / 1000));
+}
+
+void SesameLock::end_backoff_() {
+  if (this->backoff_ms_ == 0)
+    return;
+  this->backoff_ms_ = 0;
+  this->parent()->set_auto_connect(true);
+}
+
 void SesameLock::reset_() {
+  if (this->linked_ && this->reported_ == lock::LOCK_STATE_NONE)
+    this->count_failure_();
   this->linked_ = false;
   this->command_failed_ = false;
   this->core_.on_disconnected();
@@ -232,6 +264,8 @@ void SesameLock::reset_() {
 
 void SesameLock::fail_(const char *reason) {
   ESP_LOGW(TAG, "Disconnecting: %s", reason);
+  if (!this->linked_)
+    this->count_failure_();  // discovery failed; reset_() counts the rest
   this->reset_();
   this->parent()->disconnect();
 }

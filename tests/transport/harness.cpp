@@ -144,7 +144,12 @@ namespace esp32_ble {
 ESP32BLE *global_ble = &ble;
 }
 namespace esp32_ble_tracker {
-ESP32BLETracker *global_esp32_ble_tracker = nullptr;
+void ESP32BLETracker::setup() {}
+void ESP32BLETracker::loop() {}
+void ESP32BLETracker::dump_config() {}
+float ESP32BLETracker::get_setup_priority() const { return 0; }
+static ESP32BLETracker tracker;
+ESP32BLETracker *global_esp32_ble_tracker = &tracker;
 void ESP32BLETracker::print_bt_device_info(const ESPBTDevice &) {}
 }  // namespace esp32_ble_tracker
 namespace esp32 {
@@ -321,6 +326,20 @@ int main() {
       event(ESP_GATTC_DISCONNECT_EVT, p);
     } else if (cmd == "closed") {
       close_event();
+    } else if (cmd == "advertise") {  // would the client connect to an advertisement?
+      const uint8_t mac[6] = {0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+      esp32_ble_tracker::ESPBTDevice device;
+      device.from_scan_result(mac, -60, BLE_ADDR_TYPE_RANDOM, nullptr, 0);
+      const bool found = client.parse_device(device);
+      printf("found %d\n", found);
+      if (found)
+        client.set_state(esp32_ble_tracker::ClientState::IDLE);
+    } else if (cmd == "backoff") {
+      lock_.set_reconnect_backoff(true);
+    } else if (cmd == "auto_connect") {
+      client.set_auto_connect(a == "1");
+    } else if (cmd == "enable") {
+      client.set_enabled(a == "1");
     } else if (cmd == "local_disconnect") {
       client.disconnect();
     } else if (cmd == "ble_disable") {
