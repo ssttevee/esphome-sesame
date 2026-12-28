@@ -1,0 +1,30 @@
+--- a/lib/libsesame3bt-core/include/libsesame3bt/ClientCore.h
++++ b/lib/libsesame3bt-core/include/libsesame3bt/ClientCore.h
+@@ -8,6 +8,7 @@
+ #include <optional>
+ #include <string_view>
+ #include <variant>
++#include <vector>
+ #include "BLEBackend.h"
+ #include "Sesame.h"
+ 
+--- a/lib/libsesame3bt-core/include/Sesame.h
++++ b/lib/libsesame3bt-core/include/Sesame.h
+@@ -2,6 +2,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cstddef>
++#include <cstdint>
+ 
+ namespace libsesame3bt {
+ 
+--- a/lib/libsesame3bt-core/include/libsesame3bt/util.h
++++ b/lib/libsesame3bt-core/include/libsesame3bt/util.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include <array>
+ #include <cstddef>
++#include <cstdint>
+ #include <iterator>
+ #include <string>
+ #include <string_view>

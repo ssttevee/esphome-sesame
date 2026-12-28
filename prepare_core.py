@@ -1,59 +1,19 @@
 #!/usr/bin/env python3
-"""Generate the Sesame client core from a pinned libsesame3bt-core revision.
-
-core.lock.json pins the revision and the hash of every input and output. Nothing
-is written unless all of them match. Existing correct output needs no network.
-"""
+"""Prepare the pinned OS3 client offline without modifying the submodule."""
 import argparse
 import hashlib
 import io
 import json
 from pathlib import Path
 import re
-import sys
+import subprocess
 import tarfile
-import urllib.request
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'components' / 'sesame'
+SOURCE = ROOT / 'vendor' / 'core'
 LOCK = json.loads((ROOT / 'core.lock.json').read_text())
-
-# Headers replaced by the tracked PSA adapter.
-ADAPTER = {'crypt.h': 'psa_crypt.h'}
-
-# (upstream file, exact text, replacement). Each text must occur exactly once.
-PATCHES = [
-    ('Sesame.h', '#include <cstddef>\n', '#include <cstddef>\n#include <cstdint>\n'),
-    ('ClientCore.h', '#include <variant>\n', '#include <variant>\n#include <vector>\n'),
-    ('util.h', '#include <cstddef>\n', '#include <cstddef>\n#include <cstdint>\n'),
-    ('ClientCoreImpl.h', '#include "api_wrapper.h"\n', ''),
-    # OS3 only: OS2 needs ECDH and is not used by any supported lock.
-    ('handler.h', '#include "os2.h"\n', ''),
-    ('handler.h', 'std::variant<OS3Handler, OS2Handler> handler;', 'std::variant<OS3Handler> handler;'),
-    ('handler.h', 'std::max(OS2Handler::MAX_HISTORY_TAG_SIZE, OS3Handler::MAX_HISTORY_TAG_SIZE)',
-     'OS3Handler::MAX_HISTORY_TAG_SIZE'),
-    ('ClientCoreImpl.cpp', '#include <mbedtls/base64.h>\n', ''),
-    ('ClientCoreImpl.cpp', '''\t\tcase Sesame::os_ver_t::os2:
-\t\t\tcrypt.emplace(std::in_place_type<OS2IVHandler>);
-\t\t\thandler.emplace(std::in_place_type<OS2Handler>, this, transport, *crypt);
-\t\t\tbreak;
-''', ''),
-    ('ClientCoreImpl.cpp', '''\t\t\t// OS2
-\t\t\tuint8_t b64[22 + 2];
-\t\t\tstd::copy(top, top + 22, reinterpret_cast<std::byte*>(b64));
-\t\t\tb64[22] = b64[23] = '=';  // not nul terminated
-\t\t\tsize_t idlen;
-\t\t\tRegisteredDevice dev;
-\t\t\tint rc = mbedtls_base64_decode(dev.uuid, sizeof(dev.uuid), &idlen, b64, sizeof(b64));
-\t\t\tif (rc != 0 || idlen != sizeof(dev.uuid)) {
-\t\t\t\tDEBUG_PRINTF("%s: Failed to decode registered device (OS2)\\n", util::bin2hex(b64).c_str());
-\t\t\t\tcontinue;
-\t\t\t}
-\t\t\tdev.os_ver = Sesame::os_ver_t::os2;
-\t\t\tregs.push_back(dev);
-''', '''\t\t\tDEBUG_PRINTLN("OS2 registered device skipped");
-'''),
-]
 
 
 class PrepareError(RuntimeError):
@@ -64,44 +24,55 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def git(directory, *args):
+    result = subprocess.run(['git', *args], cwd=directory, capture_output=True)
+    if result.returncode:
+        raise PrepareError(result.stderr.decode(errors='replace'))
+    return result.stdout
+
+
+def submodule_revision(directory=SOURCE):
+    if not (directory / '.git').exists():
+        raise PrepareError('Missing core submodule: run git submodule update --init vendor/core')
+    revision = git(directory, 'rev-parse', 'HEAD').decode().strip()
+    if revision != LOCK['revision']:
+        raise PrepareError(f'Wrong submodule revision {revision}; expected {LOCK["revision"]}')
+    return revision
+
+
 def fetch_archive():
-    """The pinned commit as {repository path: bytes}."""
-    url = f"{LOCK['repository']}/archive/{LOCK['revision']}.tar.gz"
-    with urllib.request.urlopen(url, timeout=60) as response:
-        data = response.read()
+    """Read committed sources, including the unmodified server for host tests."""
+    data = git(SOURCE, 'archive', '--format=tar', submodule_revision())
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-        return {m.name.split('/', 1)[1]: archive.extractfile(m).read()
-                for m in archive.getmembers() if m.isfile()}
+        return {m.name: archive.extractfile(m).read() for m in archive if m.isfile()}
 
 
 def generate(sources):
-    """Map verified upstream sources to {output name: bytes}."""
-    for path, entry in LOCK['files'].items():
-        if path not in sources:
-            raise PrepareError(f'{path}: missing from upstream')
-        if (actual := sha256(sources[path])) != entry['sha256']:
-            raise PrepareError(f'{path}: upstream sha256 is {actual}, expected {entry["sha256"]}')
-    names = {Path(path).name: entry['output'] for path, entry in LOCK['files'].items()} | ADAPTER
+    files = LOCK['files']
+    names = {Path(k).name: v['output'] for k, v in files.items()}
+    names['crypt.h'] = 'psa_crypt.h'
+
+    def include(match):
+        header = Path(match[1]).name
+        if header not in names:
+            raise PrepareError(f'unmapped include {match[1]}')
+        return f'#include "{names[header]}"'
+
     result = {}
-    for path, entry in LOCK['files'].items():
-        name = Path(path).name
-        text = sources[path].decode()
-        for target, old, new in PATCHES:
-            if target == name:
-                if (count := text.count(old)) != 1:
-                    raise PrepareError(f'{path}: patch matches {count} times: {old[:60]!r}')
-                text = text.replace(old, new)
-
-        def include(match):
-            header = Path(match[1]).name
-            if header not in names:
-                raise PrepareError(f'{path}: unmapped include {match[1]}')
-            return f'#include "{names[header]}"'
-
-        text = re.sub(r'#include "([^"]+)"', include, text)
-        result[entry['output']] = (
-            f"// GENERATED by prepare_core.py, do not edit. MIT, see LICENSE.libsesame3bt-core.\n"
-            f"// {LOCK['repository']}/blob/{LOCK['revision']}/{path}\n{text}").encode()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for path, entry in files.items():
+            if path not in sources or sha256(sources[path]) != entry['sha256']:
+                raise PrepareError(f'{path}: missing or incorrect upstream sha256')
+            (work / path).parent.mkdir(parents=True, exist_ok=True)
+            (work / path).write_bytes(sources[path])
+        for patch in sorted((ROOT / 'patches').glob('*.patch')):
+            git(work, 'apply', str(patch))
+        for path, entry in files.items():
+            text = re.sub(r'#include "([^"]+)"', include, (work / path).read_text())
+            result[entry['output']] = (
+                f'// GENERATED by prepare_core.py, do not edit. MIT, see LICENSE.libsesame3bt-core.\n'
+                f"// {LOCK['repository']}/blob/{LOCK['revision']}/{path}\n{text}").encode()
     return result
 
 
@@ -112,19 +83,15 @@ def stale(output):
 
 
 def prepare(output=OUTPUT, source=None):
-    """Bring output up to date; return the names written."""
     output = Path(output)
     pending = stale(output)
-    if not pending:
+    if source and not pending:
         return []
-    if source:
-        sources = {p: (Path(source) / p).read_bytes() for p in LOCK['files'] if (Path(source) / p).is_file()}
-    else:
-        sources = fetch_archive()
+    sources = ({p: (Path(source) / p).read_bytes() for p in LOCK['files']} if source else fetch_archive())
     files = generate(sources)
     for entry in LOCK['files'].values():
-        if (actual := sha256(files[entry['output']])) != entry['output_sha256']:
-            raise PrepareError(f"{entry['output']}: generated sha256 is {actual}, expected {entry['output_sha256']}")
+        if sha256(files[entry['output']]) != entry['output_sha256']:
+            raise PrepareError(f"{entry['output']}: generated sha256 mismatch")
     output.mkdir(parents=True, exist_ok=True)
     for name in pending:
         temporary = output / (name + '.tmp')
@@ -135,27 +102,27 @@ def prepare(output=OUTPUT, source=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', help='use a local upstream checkout instead of the network')
+    parser.add_argument('--source', help='alternative local upstream checkout')
     parser.add_argument('--output', type=Path, default=OUTPUT)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--check', action='store_true', help='fail if generated files are missing or modified')
+    mode.add_argument('--check', action='store_true', help='verify prepared file hashes offline')
     mode.add_argument('--list', action='store_true', help='print generated paths')
     args = parser.parse_args()
     if args.list:
-        print(*(args.output / e['output'] for e in LOCK['files'].values()), sep='\n')
-        return 0
+        for entry in LOCK['files'].values():
+            print(args.output / entry['output'])
+        return
     if args.check:
         pending = stale(args.output)
-        print(*(f'stale: {name}' for name in pending), sep='\n', end='\n' if pending else '')
-        return bool(pending)
+        if pending:
+            parser.error(f'stale files: {pending}')
+        return
     try:
         written = prepare(args.output, args.source)
     except (PrepareError, OSError) as error:
-        print(f'prepare_core: {error}', file=sys.stderr)
-        return 1
+        parser.error(str(error))
     print(f"libsesame3bt-core {LOCK['version']}: {len(written)} files written")
-    return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    main()

@@ -56,6 +56,11 @@ class PrepareTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.output)
         self.sources = UPSTREAM
 
+    def test_submodule_revision(self):
+        self.assertEqual(prepare_core.submodule_revision(), prepare_core.LOCK['revision'])
+        with self.assertRaisesRegex(prepare_core.PrepareError, 'submodule'):
+            prepare_core.submodule_revision(self.output)
+
     def test_generation_matches_lock(self):
         for path, content in self.sources.items():
             (self.output / 'src' / path).parent.mkdir(parents=True, exist_ok=True)

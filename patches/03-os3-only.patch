@@ -1,0 +1,63 @@
+--- a/lib/libsesame3bt-core/ClientCoreImpl.cpp
++++ b/lib/libsesame3bt-core/ClientCoreImpl.cpp
+@@ -1,5 +1,4 @@
+ #include "ClientCoreImpl.h"
+-#include <mbedtls/base64.h>
+ #include <cinttypes>
+ #include "libsesame3bt/ClientCore.h"
+ #include "libsesame3bt/util.h"
+@@ -32,10 +31,6 @@
+ 
+ 	auto os = Sesame::get_os_ver(model);
+ 	switch (os) {
+-		case Sesame::os_ver_t::os2:
+-			crypt.emplace(std::in_place_type<OS2IVHandler>);
+-			handler.emplace(std::in_place_type<OS2Handler>, this, transport, *crypt);
+-			break;
+ 		case Sesame::os_ver_t::os3:
+ 			crypt.emplace(std::in_place_type<OS3IVHandler>);
+ 			handler.emplace(std::in_place_type<OS3Handler>, this, transport, *crypt);
+@@ -329,19 +324,7 @@
+ 			dev.os_ver = Sesame::os_ver_t::os3;
+ 			regs.push_back(dev);
+ 		} else {
+-			// OS2
+-			uint8_t b64[22 + 2];
+-			std::copy(top, top + 22, reinterpret_cast<std::byte*>(b64));
+-			b64[22] = b64[23] = '=';  // not nul terminated
+-			size_t idlen;
+-			RegisteredDevice dev;
+-			int rc = mbedtls_base64_decode(dev.uuid, sizeof(dev.uuid), &idlen, b64, sizeof(b64));
+-			if (rc != 0 || idlen != sizeof(dev.uuid)) {
+-				DEBUG_PRINTF("%s: Failed to decode registered device (OS2)\n", util::bin2hex(b64).c_str());
+-				continue;
+-			}
+-			dev.os_ver = Sesame::os_ver_t::os2;
+-			regs.push_back(dev);
++			DEBUG_PRINTLN("OS2 registered device skipped");
+ 		}
+ 	}
+ 	registered_devices_callback(core, regs);
+--- a/lib/libsesame3bt-core/handler.h
++++ b/lib/libsesame3bt-core/handler.h
+@@ -4,7 +4,6 @@
+ #include <string_view>
+ #include <variant>
+ #include "Sesame.h"
+-#include "os2.h"
+ #include "os3.h"
+ 
+ namespace libsesame3bt::core {
+@@ -59,10 +58,10 @@
+ 		return std::visit([tag_len](auto& v) { return v.get_cmd_tag_size(tag_len); }, handler);
+ 	}
+ 
+-	static constexpr size_t MAX_HISTORY_TAG_SIZE = std::max(OS2Handler::MAX_HISTORY_TAG_SIZE, OS3Handler::MAX_HISTORY_TAG_SIZE);
++	static constexpr size_t MAX_HISTORY_TAG_SIZE = OS3Handler::MAX_HISTORY_TAG_SIZE;
+ 
+  private:
+-	std::variant<OS3Handler, OS2Handler> handler;
++	std::variant<OS3Handler> handler;
+ };
+ 
+ }  // namespace libsesame3bt::core
