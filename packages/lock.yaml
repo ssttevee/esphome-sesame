@@ -1,19 +1,85 @@
 # Include once per lock with a unique sesame_id and device-local secrets.
+defaults:
+  sesame_history_tag: ESPHome
+
+esphome:
+  devices:
+    - id: ${sesame_id}_device
+      name: "${sesame_name}"
+      relation: via
+
 ble_client:
   - id: ${sesame_id}_ble_client
     mac_address: ${sesame_mac}
+
+sensor:
+  - platform: ble_client
+    type: rssi
+    id: ${sesame_id}_rssi
+    ble_client_id: ${sesame_id}_ble_client
+    device_id: ${sesame_id}_device
+    name: "${sesame_name} Link RSSI"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
 
 sesame:
   - model: ${sesame_model}
     ble_client_id: ${sesame_id}_ble_client
     secret: ${sesame_secret}
+    history_tag: "${sesame_history_tag}"
     lock:
+      id: ${sesame_id}_lock
+      device_id: ${sesame_id}_device
       name: "${sesame_name}"
     battery_pct:
+      id: ${sesame_id}_battery_pct
+      device_id: ${sesame_id}_device
       name: "${sesame_name} Battery"
     battery_voltage:
+      id: ${sesame_id}_battery_voltage
+      device_id: ${sesame_id}_device
       name: "${sesame_name} Battery Voltage"
     battery_critical:
+      id: ${sesame_id}_battery_critical
+      device_id: ${sesame_id}_device
       name: "${sesame_name} Battery Critical"
     connection_sensor:
+      id: ${sesame_id}_connection_sensor
+      device_id: ${sesame_id}_device
       name: "${sesame_name} Connection"
+    connection_uptime:
+      id: ${sesame_id}_connection_uptime
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Connection Uptime"
+      disabled_by_default: true
+    reconnect_count:
+      id: ${sesame_id}_reconnect_count
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Reconnect Count"
+      disabled_by_default: true
+    last_error:
+      id: ${sesame_id}_last_error
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Last Error"
+      disabled_by_default: true
+    position:
+      id: ${sesame_id}_position
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Position"
+      disabled_by_default: true
+    target:
+      id: ${sesame_id}_target
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Target"
+      disabled_by_default: true
+    motor_stopped:
+      id: ${sesame_id}_motor_stopped
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Motor Stopped"
+      disabled_by_default: true
+    clutch_failed:
+      id: ${sesame_id}_clutch_failed
+      device_id: ${sesame_id}_device
+      name: "${sesame_name} Clutch Failed"
+      disabled_by_default: true

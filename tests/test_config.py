@@ -98,8 +98,13 @@ substitutions:
 packages:
   sesame: !include packages/sesame.yaml
 '''
-        self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_us,',
-                      self.validate(cfg, generate=True))
+        cpp = self.validate(cfg, generate=True)
+        self.assertTrue('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_us,' in cpp)
+        self.assertTrue('sesame_lock->set_history_tag("ESPHome")' in cpp)
+        self.assertFalse('->set_operation_' in cpp or '->set_last_operation(' in cpp)
+        text = self.validate(cfg)
+        self.assertEqual(text.count('disabled_by_default: true'), 8)
+        self.assertEqual(text.count('entity_category: diagnostic'), 12)
 
     def test_minimal_package(self):
         cfg = self.example.split('esp32_ble_tracker:')[0] + 'packages:\n  lock_node: !include minimal.yaml\n'

@@ -121,13 +121,28 @@ class ReleaseTest(unittest.TestCase):
         self.reject('LICENSE.libsesame3bt-core')
 
     def test_git_package(self):
-        self.check_git_package('''  sesame_model: sesame_5_pro
+        main = self.check_git_package('''  sesame_model: sesame_5_pro
+  sesame_history_tag: Custom
   sesame_name: Front Door
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 packages:
   sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
 ''', ['Front Door'])
+        self.assertTrue('sesame_lock->set_history_tag("Custom")' in main)
+        self.check_device(main, 'sesame', 'Front Door')
+
+    def check_device(self, main, prefix, name):
+        self.assertTrue(f'{prefix}_device->set_device_id(' in main)
+        self.assertTrue(f'{prefix}_device->set_name("{name}")' in main)
+        for key in ('lock', 'rssi'):
+            self.assertTrue(f'{prefix}_ble_client->register_ble_node({prefix}_{key})' in main, key)
+        for key in ('lock', 'rssi', 'battery_pct', 'battery_voltage', 'battery_critical',
+                    'connection_sensor', 'connection_uptime', 'reconnect_count', 'position',
+                    'target', 'motor_stopped', 'clutch_failed', 'last_error'):
+            self.assertTrue(f'{prefix}_{key}->set_device_({prefix}_device)' in main, key)
+            if key not in ('lock', 'rssi'):
+                self.assertTrue(f'{prefix}_lock->set_{key}({prefix}_{key})' in main, key)
 
     def test_git_multiple_locks(self):
         main = self.check_git_package('''packages:
@@ -139,6 +154,7 @@ packages:
       - path: packages/lock.yaml
         vars:
           sesame_id: top
+          sesame_history_tag: Upstairs
           sesame_name: Top
           sesame_model: sesame_5_pro
           sesame_mac: !secret sesame_mac
@@ -151,9 +167,15 @@ packages:
           sesame_mac: !secret bottom_mac
           sesame_secret: !secret bottom_secret
 ''', ['Top', 'Bottom'])
-        self.assertIn('top_ble', main)
-        self.assertIn('bottom_ble', main)
-        self.assertIn('model_t::sesame_5_us, "' + '02' * 16 + '"', main)
+        self.check_device(main, 'top', 'Top')
+        self.check_device(main, 'bottom', 'Bottom')
+        self.assertTrue('top_ble_client->set_address(0xCAFEBABE1234ULL)' in main)
+        self.assertTrue('bottom_ble_client->set_address(0xCAFEBABE1235ULL)' in main)
+        self.assertTrue('top_lock->set_history_tag("Upstairs")' in main)
+        self.assertTrue('bottom_lock->set_history_tag("ESPHome")' in main)
+        self.assertTrue('top_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro, "' + '01' * 16 + '"' in main)
+        self.assertTrue('bottom_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_us, "' + '02' * 16 + '"' in main)
+        self.assertFalse('->set_last_operation(' in main)
 
     def check_git_package(self, snippet, names):
         self.package()

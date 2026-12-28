@@ -2,6 +2,7 @@
 substitutions:
   sesame_name: Sesame Lock
   sesame_model: sesame_5_us
+  sesame_history_tag: ESPHome
 
 packages:
   sesame_base: !include base.yaml
@@ -9,3 +10,4 @@ packages:
     file: lock.yaml
     vars:
       sesame_id: sesame
+      sesame_history_tag: ${sesame_history_tag}
