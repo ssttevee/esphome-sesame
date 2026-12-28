@@ -414,6 +414,18 @@ class TransportTest(unittest.TestCase):
             self.do('closed')
         self.assertFalse(self.reconnects())
 
+    def test_disconnect_during_discovery_counts_once(self):
+        self.do('init ' + KEY)
+        self.do('backoff')
+        for _ in range(3):
+            self.assertTrue(self.reconnects())
+            self.do('connect')  # OPEN, no SEARCH_CMPL yet
+            self.do('disconnected')
+            self.do('closed')
+        self.assertFalse(self.reconnects())
+        self.do('advance 11000')
+        self.assertTrue(self.reconnects())
+
     def test_failed_discovery_counts_as_failure(self):
         self.do('init ' + KEY)
         self.do('backoff')

@@ -77,6 +77,7 @@ class SesameLock : public lock::Lock,
   uint16_t rx_handle_{0};
   uint16_t cccd_handle_{0};
   uint8_t failures_{0};
+  bool attempt_open_{false};  // Includes service discovery, before notification handles are valid.
   bool linked_{false};
   bool had_session_{false};
   bool command_failed_{false};

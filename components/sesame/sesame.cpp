@@ -97,6 +97,10 @@ void SesameLock::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t g
   if (this->is_failed())
     return;
   switch (event) {
+    case ESP_GATTC_OPEN_EVT:
+      if (param->open.status == ESP_GATT_OK || param->open.status == ESP_GATT_ALREADY_OPEN)
+        this->attempt_open_ = true;
+      break;
     case ESP_GATTC_SEARCH_CMPL_EVT:
       if (param->search_cmpl.status == ESP_GATT_OK) {
         this->subscribe_();
@@ -265,8 +269,10 @@ void SesameLock::end_backoff_() {
 }
 
 void SesameLock::reset_() {
-  if (this->linked_ && this->reported_ == lock::LOCK_STATE_NONE)
+  // A single attempt may result in fail_(), DISCONNECT, and CLOSE.
+  if (this->attempt_open_ && this->reported_ == lock::LOCK_STATE_NONE)
     this->count_failure_();
+  this->attempt_open_ = false;
   this->linked_ = false;
   this->command_failed_ = false;
   this->core_.on_disconnected();
@@ -283,8 +289,6 @@ void SesameLock::reset_() {
 
 void SesameLock::fail_(const char *reason) {
   ESP_LOGW(TAG, "Disconnecting: %s", reason);
-  if (!this->linked_)
-    this->count_failure_();  // discovery failed; reset_() counts the rest
   this->reset_();
   this->parent()->disconnect();
 }
