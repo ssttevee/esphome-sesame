@@ -25,6 +25,10 @@ class SesameLock : public lock::Lock,
 
   void set_secret(libsesame3bt::Sesame::model_t model, const std::string &hex);
   void set_history_tag(const std::string &tag) { this->history_tag_ = tag; }
+  void set_position(sensor::Sensor *sensor) { this->position_ = sensor; }
+  void set_target(sensor::Sensor *sensor) { this->target_ = sensor; }
+  void set_motor_stopped(binary_sensor::BinarySensor *sensor) { this->motor_stopped_ = sensor; }
+  void set_clutch_failed(binary_sensor::BinarySensor *sensor) { this->clutch_failed_ = sensor; }
   void set_battery_pct(sensor::Sensor *sensor) { this->battery_pct_ = sensor; }
   void set_battery_voltage(sensor::Sensor *sensor) { this->battery_voltage_ = sensor; }
   void set_battery_critical(binary_sensor::BinarySensor *sensor) { this->battery_critical_ = sensor; }
@@ -62,6 +66,10 @@ class SesameLock : public lock::Lock,
 
   libsesame3bt::core::SesameClientCore core_;
   std::string history_tag_{"ESPHome"};
+  sensor::Sensor *position_{nullptr};
+  sensor::Sensor *target_{nullptr};
+  binary_sensor::BinarySensor *motor_stopped_{nullptr};
+  binary_sensor::BinarySensor *clutch_failed_{nullptr};
   sensor::Sensor *battery_pct_{nullptr};
   sensor::Sensor *battery_voltage_{nullptr};
   sensor::Sensor *connection_uptime_{nullptr};

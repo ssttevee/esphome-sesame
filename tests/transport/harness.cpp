@@ -339,6 +339,21 @@ int main() {
       printf("found %d\n", found);
       if (found)
         client.set_state(esp32_ble_tracker::ClientState::IDLE);
+    } else if (cmd == "mechanical") {
+      static sensor::Sensor position, target;
+      static binary_sensor::BinarySensor stopped, clutch;
+      lock_.set_position(&position);
+      lock_.set_target(&target);
+      lock_.set_motor_stopped(&stopped);
+      lock_.set_clutch_failed(&clutch);
+      position.add_on_state_callback([](float v) { printf("position %.0f\n", v); });
+      target.add_on_state_callback([](float v) { printf("target %.0f\n", v); });
+      stopped.add_full_state_callback([](optional<bool>, optional<bool> v) {
+        printf("stopped %s\n", v.has_value() ? (*v ? "1" : "0") : "none");
+      });
+      clutch.add_full_state_callback([](optional<bool>, optional<bool> v) {
+        printf("clutch %s\n", v.has_value() ? (*v ? "1" : "0") : "none");
+      });
     } else if (cmd == "diagnostics") {  // before init
       lock_.set_connection_uptime(&uptime);
       lock_.set_reconnect_count(&reconnects);

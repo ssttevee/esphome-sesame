@@ -54,6 +54,10 @@ void SesameLock::setup() {
 
 void SesameLock::dump_config() {
   LOG_LOCK("", "Sesame 5 series", this);
+  LOG_SENSOR("  ", "Position", this->position_);
+  LOG_SENSOR("  ", "Target", this->target_);
+  LOG_BINARY_SENSOR("  ", "Motor Stopped", this->motor_stopped_);
+  LOG_BINARY_SENSOR("  ", "Clutch Failed", this->clutch_failed_);
   LOG_SENSOR("  ", "Battery Level", this->battery_pct_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
   LOG_SENSOR("  ", "Connection Uptime", this->connection_uptime_);
@@ -244,6 +248,7 @@ void SesameLock::on_status_(const Status &status) {
   if (status.is_critical()) {
     this->reported_ = lock::LOCK_STATE_JAMMED;
   } else {
+    // OS3 Status defines in_unlock() as !in_lock(). Neither motor stop nor target is an endpoint indicator.
     this->reported_ = status.in_lock() ? lock::LOCK_STATE_LOCKED : lock::LOCK_STATE_UNLOCKED;
   }
   if (this->reported_ == this->pending_ || this->reported_ == lock::LOCK_STATE_JAMMED)
@@ -251,6 +256,10 @@ void SesameLock::on_status_(const Status &status) {
   PUBLISH_STATE(this->battery_pct_, status.battery_pct());
   PUBLISH_STATE(this->battery_voltage_, status.voltage());
   PUBLISH_STATE(this->battery_critical_, status.battery_critical());
+  PUBLISH_STATE(this->position_, status.position());
+  PUBLISH_STATE(this->target_, status.target());
+  PUBLISH_STATE(this->motor_stopped_, status.stopped());
+  PUBLISH_STATE(this->clutch_failed_, status.is_clutch_failed());
   this->publish_state(this->reported_);
 }
 
@@ -292,6 +301,12 @@ void SesameLock::reset_() {
   this->publish_state(lock::LOCK_STATE_NONE);
   PUBLISH_STATE(this->battery_pct_, NAN);
   PUBLISH_STATE(this->battery_voltage_, NAN);
+  PUBLISH_STATE(this->position_, NAN);
+  PUBLISH_STATE(this->target_, NAN);
+  if (this->motor_stopped_ != nullptr)
+    this->motor_stopped_->invalidate_state();
+  if (this->clutch_failed_ != nullptr)
+    this->clutch_failed_->invalidate_state();
   if (this->battery_critical_ != nullptr)
     this->battery_critical_->invalidate_state();
 }

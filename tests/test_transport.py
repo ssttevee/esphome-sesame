@@ -198,6 +198,21 @@ class TransportTest(unittest.TestCase):
         self.assertIn('critical 1', self.feed(peer.status(critical=True)))
         self.assertEqual(self.do('advance 60000'), [])
 
+    def test_mechanical_readings_follow_status_and_disconnect(self):
+        self.do('mechanical')
+        peer = self.login()
+        body = b'\x08\x51' + (2925).to_bytes(2, 'little')
+        body += (1234).to_bytes(2, 'little') + (-345).to_bytes(2, 'little', signed=True)
+        readings = self.feed(peer.encrypt(body + b'\x1b'))  # stopped, critical, locked, clutch failed
+        for reading in ('position -345', 'target 1234', 'stopped 1', 'clutch 1', f'lock {JAMMED}'):
+            self.assertIn(reading, readings)
+        readings = self.feed(peer.status(locked=False))
+        for reading in ('position 0', 'target 0', 'stopped 0', 'clutch 0', f'lock {UNLOCKED}'):
+            self.assertIn(reading, readings)
+        readings = self.do('disconnected')
+        for reading in ('position nan', 'target nan', 'stopped none', 'clutch none'):
+            self.assertIn(reading, readings)
+
     def test_critical_fault_is_jammed(self):
         peer = self.login()
         packet = peer.encrypt(b'\x08\x51' + (2925).to_bytes(2, 'little') + bytes(4) + bytes([0x08]))
