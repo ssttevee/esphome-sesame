@@ -8,12 +8,14 @@ on:
 permissions:
   contents: read
 jobs:
-  s3:
+  firmware:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         channel: [baseline, stable, prerelease]
+        board: [s3, esp32, c3, c6]
+        profile: [lock-only, full, proxy]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,5 +29,12 @@ jobs:
             prerelease) pip install --pre esphome ;;
           esac
       - run: python prepare_core.py
-      - run: python tests/build.py
-      - run: python -m unittest discover -s tests
+      - run: python release.py --output "$RUNNER_TEMP/release"
+      - name: Compile released component
+        run: >-
+          python tests/build.py --components "$RUNNER_TEMP/release/components"
+          --board '${{ matrix.board }}' --profile '${{ matrix.profile }}'
+      # The native build installs ESP-IDF, required by the host tests.
+      - name: Run host tests without skips
+        if: matrix.board == 's3' && matrix.profile == 'full'
+        run: python tests/ci.py
