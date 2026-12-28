@@ -480,6 +480,19 @@ class TransportTest(unittest.TestCase):
         self.do('closed')
         self.assertEqual(self.do('advance 200000'), [])
 
+    def test_reconnect_count(self):
+        self.do('diagnostics')
+        self.assertIn('reconnects 0', self.do('init ' + KEY))
+        for count in range(3):
+            self.subscribe()
+            peer = PythonLock(b'abcd')
+            self.assertFalse([x for x in self.feed(peer.initial()) if x.startswith('reconnects')])
+            lines = self.feed(peer.login_response())
+            self.assertEqual([x for x in lines if x.startswith('reconnects')], [f'reconnects {count}'] if count else [])
+            self.do('disconnected')
+            self.do('closed')
+            self.fail_session()  # no login, not counted
+
 
 if __name__ == '__main__':
     unittest.main()

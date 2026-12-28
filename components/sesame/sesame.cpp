@@ -49,6 +49,7 @@ void SesameLock::setup() {
     return;
   }
   PUBLISH_STATE(this->connection_sensor_, false);
+  PUBLISH_STATE(this->reconnect_count_, 0);
 }
 
 void SesameLock::dump_config() {
@@ -56,6 +57,7 @@ void SesameLock::dump_config() {
   LOG_SENSOR("  ", "Battery Level", this->battery_pct_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
   LOG_SENSOR("  ", "Connection Uptime", this->connection_uptime_);
+  LOG_SENSOR("  ", "Reconnect Count", this->reconnect_count_);
   LOG_BINARY_SENSOR("  ", "Battery Critical", this->battery_critical_);
   LOG_BINARY_SENSOR("  ", "Connection", this->connection_sensor_);
   if (this->is_failed())
@@ -210,6 +212,11 @@ void SesameLock::on_core_state_(state_t state) {
     this->phase_started_ = this->uptime_updated_ = millis();
     this->uptime_s_ = 0;
     PUBLISH_STATE(this->connection_uptime_, 0);
+    if (this->had_session_) {
+      this->reconnects_++;
+      PUBLISH_STATE(this->reconnect_count_, this->reconnects_);
+    }
+    this->had_session_ = true;
   } else if (state == state_t::idle) {
     PUBLISH_STATE(this->connection_uptime_, NAN);
   }

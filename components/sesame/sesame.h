@@ -30,6 +30,8 @@ class SesameLock : public lock::Lock,
   void set_connection_sensor(binary_sensor::BinarySensor *sensor) { this->connection_sensor_ = sensor; }
   /// Seconds since the login, unknown while disconnected.
   void set_connection_uptime(sensor::Sensor *sensor) { this->connection_uptime_ = sensor; }
+  /// Logins since boot, not counting the first.
+  void set_reconnect_count(sensor::Sensor *sensor) { this->reconnect_count_ = sensor; }
   /// Pause automatic reconnects after repeated failures. Only for a client with auto_connect on: that setting
   /// cannot be read back, and the end of a pause turns it on.
   void set_reconnect_backoff(bool enabled) { this->backoff_enabled_ = enabled; }
@@ -61,12 +63,14 @@ class SesameLock : public lock::Lock,
   sensor::Sensor *battery_pct_{nullptr};
   sensor::Sensor *battery_voltage_{nullptr};
   sensor::Sensor *connection_uptime_{nullptr};
+  sensor::Sensor *reconnect_count_{nullptr};
   binary_sensor::BinarySensor *battery_critical_{nullptr};
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
   uint32_t phase_started_{0};  // subscription, then login
   uint32_t command_started_{0};
   uint32_t uptime_updated_{0};
   uint32_t uptime_s_{0};
+  uint32_t reconnects_{0};
   uint32_t backoff_started_{0};
   uint32_t backoff_ms_{0};  // 0: not paused
   uint16_t tx_handle_{0};
@@ -74,6 +78,7 @@ class SesameLock : public lock::Lock,
   uint16_t cccd_handle_{0};
   uint8_t failures_{0};
   bool linked_{false};
+  bool had_session_{false};
   bool command_failed_{false};
   bool backoff_enabled_{false};
   lock::LockState reported_{lock::LOCK_STATE_NONE};  // by the lock in this session
