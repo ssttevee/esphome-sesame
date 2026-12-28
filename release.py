@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a prepared Sesame external component as a directory and sibling ZIP."""
+"""Create a local Sesame distribution branch or export a prepared directory."""
 import argparse
 import os
 import subprocess
@@ -8,7 +8,6 @@ from contextlib import ExitStack
 from pathlib import Path
 import re
 import shutil
-import zipfile
 
 import prepare_core as core
 
@@ -52,20 +51,12 @@ def payload():
 
 def package(output):
     files = payload()
-    sibling = output.with_name(output.name + '.zip')
     with ExitStack() as rollback:
         output.mkdir(parents=True)
         rollback.callback(shutil.rmtree, output)
-        with sibling.open('xb') as stream:
-            rollback.callback(sibling.unlink)
-            (output / COMPONENT).mkdir(parents=True)
-            with zipfile.ZipFile(stream, 'w') as archive:
-                for path, data in files.items():
-                    (output / path).write_bytes(data)
-                    info = zipfile.ZipInfo(path.as_posix(), (1980, 1, 1, 0, 0, 0))
-                    info.create_system = 3
-                    info.external_attr = 0o100644 << 16
-                    archive.writestr(info, data)
+        (output / COMPONENT).mkdir(parents=True)
+        for path, data in files.items():
+            (output / path).write_bytes(data)
         rollback.pop_all()
 
 

@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path('components/sesame')
@@ -32,10 +31,9 @@ class ReleaseTest(unittest.TestCase):
         for name in FILES:
             shutil.copyfile(ROOT / COMPONENT / name, self.src / name)
         self.output = self.base / 'bundle'
-        self.archive = self.base / 'bundle.zip'
 
-    def package(self, output=None, error=None):
-        result = subprocess.run([sys.executable, self.repo / 'release.py', '--output', output or self.output],
+    def package(self, error=None):
+        result = subprocess.run([sys.executable, self.repo / 'release.py', '--output', self.output],
                                 cwd=self.base, text=True, capture_output=True)
         if error:
             self.assertNotEqual(result.returncode, 0)
@@ -52,32 +50,22 @@ class ReleaseTest(unittest.TestCase):
         actual = {p.relative_to(self.output): p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
         expected = {COMPONENT / name: (self.src / name).read_bytes() for name in FILES}
         expected.update({Path(name): (self.repo / name).read_bytes() for name in PUBLIC})
-        self.assertEqual(actual.keys(), expected.keys())
+        self.assertEqual(set(self.base.iterdir()), {self.repo, self.output})
         self.assertEqual(actual, expected)
 
     def reject(self, name):
         self.package(error=name)
         self.assertFalse(self.output.exists())
-        self.assertFalse(self.archive.exists())
 
     def test_component_address_helper(self):
         (self.src / 'address.py').write_bytes(b'# component helper')
         self.package()
         self.assertEqual((self.output / COMPONENT / 'address.py').read_bytes(), b'# component helper')
-        with zipfile.ZipFile(self.archive) as archive:
-            self.assertEqual(archive.read('components/sesame/address.py'), b'# component helper')
-
-    def test_existing_zip(self):
-        self.archive.write_bytes(b'original')
-        self.package(error='bundle.zip')
-        self.assertEqual(self.archive.read_bytes(), b'original')
-        self.assertFalse(self.output.exists())
 
     def test_existing_directory(self):
         self.output.mkdir()
         self.package(error='bundle')
         self.assertEqual(list(self.output.iterdir()), [])
-        self.assertFalse(self.archive.exists())
 
     def test_source_symlink(self):
         private = self.base / 'private'
@@ -121,23 +109,9 @@ class ReleaseTest(unittest.TestCase):
         (self.src / 'LICENSE.libsesame3bt-core').write_text('modified')
         self.reject('LICENSE.libsesame3bt-core')
 
-    def test_reproducible_zip(self):
-        self.package()
-        self.assertTrue(self.archive.is_file())
-        with zipfile.ZipFile(self.archive) as archive:
-            expected = PUBLIC | {(COMPONENT / n).as_posix() for n in FILES}
-            self.assertEqual(archive.namelist(), sorted(expected))
-            for name in archive.namelist():
-                self.assertEqual(archive.read(name), (self.repo / name).read_bytes())
-        (self.src / 'sesame.cpp').chmod(0o700)
-        self.package(self.base / 'other.v1')
-        self.assertEqual(self.archive.read_bytes(), (self.base / 'other.v1.zip').read_bytes())
-
     def test_git_external_component(self):
         self.package()
-        origin = self.base / 'origin'
-        with zipfile.ZipFile(self.archive) as archive:
-            archive.extractall(origin)
+        origin = self.output
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file')
 
