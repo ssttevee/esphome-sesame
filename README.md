@@ -4,7 +4,7 @@ Lock and unlock your **Sesame 5, 5 Pro or 5 US** from Home Assistant using a Wi-
 
 ## TL;DR: add Sesame to an existing ESP32
 
-**[Scan your Sesame QR code →](https://ssttevee.github.io/esphome-sesame/)** (GitHub Pages, pending publication). Open the setup tool on your phone. Scan an Owner or Manager key from another screen, or choose a screenshot. Check the name and model, then scan another lock if needed. To prepare for a second lock later, select **Use multiple-lock format** now.
+**[Scan your Sesame QR code →](https://ssttevee.github.io/esphome-sesame/)** Open the setup tool on your phone. Scan an Owner or Manager key from another screen, or choose a screenshot. Check the name and model, then scan another lock if needed. To prepare for a second lock later, select **Use multiple-lock format** now.
 
 Copy **Secrets** into Device Builder → Secrets and **Device YAML** into your ESP32 configuration. The scanner processes images in your browser. Treat the QR image and clipboard as keys; delete screenshots and clear the clipboard when finished.
 
