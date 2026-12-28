@@ -462,6 +462,24 @@ class TransportTest(unittest.TestCase):
             self.do('advance 200000')
             self.assertEqual(self.reconnects(), auto_connect)
 
+    # Diagnostics
+
+    def test_connection_uptime(self):
+        self.do('diagnostics')
+        self.do('init ' + KEY)
+        self.subscribe()
+        peer = PythonLock(b'abcd')
+        self.feed(peer.initial())
+        self.assertIn('uptime 0', self.feed(peer.login_response()))
+        self.feed(peer.status())
+        self.assertEqual(self.do('advance 59000'), [])
+        self.assertEqual(self.do('advance 2000'), ['uptime 60'])
+        self.assertEqual(self.do('advance 58000'), [])  # late updates do not add up
+        self.assertEqual(self.do('advance 2000'), ['uptime 120'])
+        self.assertIn('uptime nan', self.do('disconnected'))
+        self.do('closed')
+        self.assertEqual(self.do('advance 200000'), [])
+
 
 if __name__ == '__main__':
     unittest.main()

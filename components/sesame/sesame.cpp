@@ -26,6 +26,7 @@ static constexpr uint32_t COMMAND_TIMEOUT_MS = 10000;
 static constexpr uint8_t BACKOFF_FAILURES = 3;
 static constexpr uint8_t BACKOFF_MAX_FAILURES = 7;
 static constexpr uint32_t BACKOFF_MS = 10000;
+static constexpr uint32_t UPTIME_INTERVAL_S = 60;
 
 // First byte of every packet: bit 0 starts a message, bits 1-2 are 0 (more follows), 1 (plain) or 2 (encrypted).
 static constexpr uint8_t PACKET_KIND_MASK = 0x06;
@@ -54,6 +55,7 @@ void SesameLock::dump_config() {
   LOG_LOCK("", "Sesame 5 US", this);
   LOG_SENSOR("  ", "Battery Level", this->battery_pct_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
+  LOG_SENSOR("  ", "Connection Uptime", this->connection_uptime_);
   LOG_BINARY_SENSOR("  ", "Battery Critical", this->battery_critical_);
   LOG_BINARY_SENSOR("  ", "Connection", this->connection_sensor_);
   if (this->is_failed())
@@ -79,6 +81,11 @@ void SesameLock::loop() {
   } else if (this->pending_ != lock::LOCK_STATE_NONE && millis() - this->command_started_ > COMMAND_TIMEOUT_MS) {
     // Never sent again: a late unlock is worse than a lost one. The next session reports the real state.
     this->fail_("command not confirmed");
+  } else if (this->connection_uptime_ != nullptr && millis() - this->uptime_updated_ >= UPTIME_INTERVAL_S * 1000) {
+    // Added up, because millis() wraps after 49 days.
+    this->uptime_updated_ += UPTIME_INTERVAL_S * 1000;
+    this->uptime_s_ += UPTIME_INTERVAL_S;
+    this->connection_uptime_->publish_state(this->uptime_s_);
   }
 }
 
@@ -199,8 +206,13 @@ void SesameLock::control(const lock::LockCall &call) {
 
 void SesameLock::on_core_state_(state_t state) {
   ESP_LOGD(TAG, "Session state %d", static_cast<int>(state));
-  if (state == state_t::active)
-    this->phase_started_ = millis();
+  if (state == state_t::active) {
+    this->phase_started_ = this->uptime_updated_ = millis();
+    this->uptime_s_ = 0;
+    PUBLISH_STATE(this->connection_uptime_, 0);
+  } else if (state == state_t::idle) {
+    PUBLISH_STATE(this->connection_uptime_, NAN);
+  }
   PUBLISH_STATE(this->connection_sensor_, state == state_t::active);
 }
 

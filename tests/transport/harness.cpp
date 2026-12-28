@@ -191,7 +191,7 @@ struct TestLock : sesame::SesameLock {
 
 static ble_client::BLEClient client;
 static TestLock lock_;
-static sensor::Sensor pct, voltage;
+static sensor::Sensor pct, voltage, uptime;
 static binary_sensor::BinarySensor critical, connection;
 
 static void event(esp_gattc_cb_event_t type, esp_ble_gattc_cb_param_t &param) {
@@ -334,6 +334,9 @@ int main() {
       printf("found %d\n", found);
       if (found)
         client.set_state(esp32_ble_tracker::ClientState::IDLE);
+    } else if (cmd == "diagnostics") {  // before init
+      lock_.set_connection_uptime(&uptime);
+      uptime.add_on_state_callback([](float v) { printf("uptime %.0f\n", v); });
     } else if (cmd == "backoff") {
       lock_.set_reconnect_backoff(true);
     } else if (cmd == "auto_connect") {

@@ -28,6 +28,8 @@ class SesameLock : public lock::Lock,
   void set_battery_voltage(sensor::Sensor *sensor) { this->battery_voltage_ = sensor; }
   void set_battery_critical(binary_sensor::BinarySensor *sensor) { this->battery_critical_ = sensor; }
   void set_connection_sensor(binary_sensor::BinarySensor *sensor) { this->connection_sensor_ = sensor; }
+  /// Seconds since the login, unknown while disconnected.
+  void set_connection_uptime(sensor::Sensor *sensor) { this->connection_uptime_ = sensor; }
   /// Pause automatic reconnects after repeated failures. Only for a client with auto_connect on: that setting
   /// cannot be read back, and the end of a pause turns it on.
   void set_reconnect_backoff(bool enabled) { this->backoff_enabled_ = enabled; }
@@ -58,10 +60,13 @@ class SesameLock : public lock::Lock,
   libsesame3bt::core::SesameClientCore core_;
   sensor::Sensor *battery_pct_{nullptr};
   sensor::Sensor *battery_voltage_{nullptr};
+  sensor::Sensor *connection_uptime_{nullptr};
   binary_sensor::BinarySensor *battery_critical_{nullptr};
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
   uint32_t phase_started_{0};  // subscription, then login
   uint32_t command_started_{0};
+  uint32_t uptime_updated_{0};
+  uint32_t uptime_s_{0};
   uint32_t backoff_started_{0};
   uint32_t backoff_ms_{0};  // 0: not paused
   uint16_t tx_handle_{0};
