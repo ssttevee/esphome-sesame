@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Package a prepared Sesame external component as a directory and sibling ZIP."""
 import argparse
+import os
+import subprocess
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 import re
@@ -66,12 +69,46 @@ def package(output):
         rollback.pop_all()
 
 
+def candidate(repo=core.ROOT):
+    """Build an immutable local distribution branch without touching the checkout."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+
+    def git(*args, data=None):
+        return subprocess.check_output(['git', *args], cwd=repo, env=env, input=data).decode().strip()
+
+    if git('status', '--porcelain'):
+        raise ValueError('Candidate requires a clean checkout')
+    source = git('rev-parse', 'HEAD')
+    branch = f'dist/{source}'
+    ref = f'refs/heads/{branch}'
+    with tempfile.TemporaryDirectory() as directory:
+        env['GIT_INDEX_FILE'] = str(Path(directory) / 'index')
+        for path, data in payload().items():
+            blob = git('hash-object', '-w', '--stdin', data=data)
+            git('update-index', '--add', '--cacheinfo', f'100644,{blob},{path}')
+        tree = git('write-tree')
+    for role in ('AUTHOR', 'COMMITTER'):
+        env[f'GIT_{role}_NAME'] = 'Sesame release builder'
+        env[f'GIT_{role}_EMAIL'] = 'release@example.invalid'
+        env[f'GIT_{role}_DATE'] = git('show', '-s', '--format=%cI', source)
+    commit = git('commit-tree', tree, '-m', f'Sesame source {source}; core {core.LOCK["revision"]}')
+    if git('for-each-ref', '--format=%(objectname)', ref) != commit:
+        git('update-ref', ref, commit, '')  # create only; never move an existing ref
+    return branch
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', required=True, type=Path, help='fresh directory path')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--output', type=Path, help='fresh directory path')
+    mode.add_argument('--candidate', action='store_true', help='create a local Git distribution branch')
     args = parser.parse_args()
     try:
-        package(args.output)
+        if args.candidate:
+            core.prepare()
+            print(candidate())
+        else:
+            package(args.output)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
