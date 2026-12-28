@@ -49,6 +49,26 @@ class ConfigTest(unittest.TestCase):
         config = self.example + self.second_lock.replace('back_door_ble', 'front_door_ble')
         self.validate(config, error="BLE client 'front_door_ble' is already assigned to a Sesame lock")
 
+    def two_clients(self, mac='CA:FE:BA:BE:12:35'):
+        return self.example.replace('external_components:', f'''  - id: back_door_ble
+    mac_address: '{mac}'
+    auto_connect: false
+
+external_components:''')
+
+    def test_duplicate_mac(self):
+        config = self.two_clients('ca:fe:ba:be:12:34') + self.second_lock
+        self.validate(config, error="'back_door_ble' has the same MAC address as 'front_door_ble'")
+
+    def test_distinct_assignments(self):
+        cpp = self.validate(self.two_clients() + self.second_lock, generate=True)
+        self.assertEqual(cpp.count('->set_reconnect_backoff(true)'), 1)
+        self.assertIn('sesame_5_lock->set_reconnect_backoff(true)', cpp)
+
+    def test_ambiguous_client(self):
+        config = self.two_clients().replace('ble_client_id: front_door_ble\n    ', '')
+        self.validate(config, error="Too many candidates found for 'ble_client_id'")
+
     def test_full_node(self):
         self.validate(self.example)
 

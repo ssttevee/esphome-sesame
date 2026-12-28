@@ -7,7 +7,7 @@ import esphome.final_validate as fv
 from esphome.core import CORE
 from esphome.components import binary_sensor, ble_client, esp32, lock, sensor
 from esphome.const import (
-    CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
+    CONF_MAC_ADDRESS, CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
     DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING, UNIT_PERCENT, UNIT_SECOND, UNIT_VOLT,
 )
@@ -55,13 +55,19 @@ CONFIG_SCHEMA = cv.Schema({
 
 def _validate_assignment(config):
     client_id = config[ble_client.CONF_BLE_CLIENT_ID]
-    assigned = fv.full_config.get().data.setdefault('sesame', set())
-    if client_id in assigned:
+    mac = str(fv.get_declaring_config(client_id)[CONF_MAC_ADDRESS])
+    assigned = fv.full_config.get().data.setdefault('sesame', {})
+    if mac in assigned:
+        previous = assigned[mac]
+        if previous == client_id:
+            message = f"BLE client '{client_id}' is already assigned to a Sesame lock"
+        else:
+            message = f"BLE client '{client_id}' has the same MAC address as '{previous}'"
         raise cv.Invalid(
-            f"BLE client '{client_id}' is already assigned to a Sesame lock",
+            f'{message}. Use a distinct BLE client and MAC address for each Sesame lock',
             path=[ble_client.CONF_BLE_CLIENT_ID],
         )
-    assigned.add(client_id)
+    assigned[mac] = client_id
     return config
 
 
