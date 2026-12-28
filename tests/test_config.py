@@ -55,6 +55,19 @@ class ConfigTest(unittest.TestCase):
         self.assertIn('name: Sesame 5 Lock', text)
         self.assertNotIn('name: Sesame 5 Battery', text)
 
+    def test_link_diagnostics(self):
+        text = self.validate(self.example + '''
+    connection_uptime:
+      name: Session Uptime
+      disabled_by_default: true
+    reconnect_count:
+      name: Session Reconnects
+      disabled_by_default: true
+''')
+        self.assertEqual(text.count('entity_category: diagnostic'), 6)
+        self.assertIn('device_class: duration', text)
+        self.assertIn('state_class: total_increasing', text)
+
     def test_invalid_key(self):
         self.validate(self.example, '01' * 15 + 'gg', '32 hexadecimal')
 

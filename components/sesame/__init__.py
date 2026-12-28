@@ -6,7 +6,8 @@ import esphome.config_validation as cv
 from esphome.components import binary_sensor, ble_client, esp32, lock, sensor
 from esphome.const import (
     CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
-    ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT, UNIT_PERCENT, UNIT_VOLT,
+    DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT,
+    STATE_CLASS_TOTAL_INCREASING, UNIT_PERCENT, UNIT_SECOND, UNIT_VOLT,
 )
 
 AUTO_LOAD = ['lock', 'sensor', 'binary_sensor']
@@ -41,6 +42,12 @@ CONFIG_SCHEMA = cv.Schema({
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_BATTERY),
     cv.Optional('connection_sensor'): binary_sensor.binary_sensor_schema(
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_CONNECTIVITY),
+    cv.Optional('connection_uptime'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_DURATION,
+        unit_of_measurement=UNIT_SECOND, state_class=STATE_CLASS_MEASUREMENT, accuracy_decimals=0),
+    cv.Optional('reconnect_count'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, state_class=STATE_CLASS_TOTAL_INCREASING,
+        accuracy_decimals=0),
 }).extend(cv.COMPONENT_SCHEMA).extend(ble_client.BLE_CLIENT_SCHEMA)
 
 
@@ -50,8 +57,11 @@ async def to_code(config):
     await cg.register_component(var, config)
     await ble_client.register_ble_node(var, config)
     cg.add(var.set_secret(config['secret']))
-    for key in ('battery_pct', 'battery_voltage', 'battery_critical', 'connection_sensor'):
+    for key in ('battery_pct', 'battery_voltage', 'connection_uptime', 'reconnect_count'):
         if key in config:
-            create = sensor.new_sensor if key in ('battery_pct', 'battery_voltage') else binary_sensor.new_binary_sensor
-            entity = await create(config[key])
+            entity = await sensor.new_sensor(config[key])
+            cg.add(getattr(var, 'set_' + key)(entity))
+    for key in ('battery_critical', 'connection_sensor'):
+        if key in config:
+            entity = await binary_sensor.new_binary_sensor(config[key])
             cg.add(getattr(var, 'set_' + key)(entity))
