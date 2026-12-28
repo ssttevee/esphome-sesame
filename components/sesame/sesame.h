@@ -8,6 +8,7 @@
 #include "esphome/components/ble_client/ble_client.h"
 #include "esphome/components/lock/lock.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
 #include "sesame_core.h"
 
@@ -25,6 +26,7 @@ class SesameLock : public lock::Lock,
 
   void set_secret(libsesame3bt::Sesame::model_t model, const std::string &hex);
   void set_history_tag(const std::string &tag) { this->history_tag_ = tag; }
+  void set_last_error(text_sensor::TextSensor *sensor) { this->last_error_ = sensor; }
   void set_position(sensor::Sensor *sensor) { this->position_ = sensor; }
   void set_target(sensor::Sensor *sensor) { this->target_ = sensor; }
   void set_motor_stopped(binary_sensor::BinarySensor *sensor) { this->motor_stopped_ = sensor; }
@@ -66,6 +68,7 @@ class SesameLock : public lock::Lock,
 
   libsesame3bt::core::SesameClientCore core_;
   std::string history_tag_{"ESPHome"};
+  text_sensor::TextSensor *last_error_{nullptr};
   sensor::Sensor *position_{nullptr};
   sensor::Sensor *target_{nullptr};
   binary_sensor::BinarySensor *motor_stopped_{nullptr};

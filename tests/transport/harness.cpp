@@ -339,6 +339,10 @@ int main() {
       printf("found %d\n", found);
       if (found)
         client.set_state(esp32_ble_tracker::ClientState::IDLE);
+    } else if (cmd == "errors") {
+      static text_sensor::TextSensor error;
+      lock_.set_last_error(&error);
+      error.add_on_state_callback([](const std::string &v) { printf("error %s\n", v.c_str()); });
     } else if (cmd == "mechanical") {
       static sensor::Sensor position, target;
       static binary_sensor::BinarySensor stopped, clutch;

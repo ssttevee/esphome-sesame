@@ -54,6 +54,7 @@ void SesameLock::setup() {
 
 void SesameLock::dump_config() {
   LOG_LOCK("", "Sesame 5 series", this);
+  LOG_TEXT_SENSOR("  ", "Last Error", this->last_error_);
   LOG_SENSOR("  ", "Position", this->position_);
   LOG_SENSOR("  ", "Target", this->target_);
   LOG_BINARY_SENSOR("  ", "Motor Stopped", this->motor_stopped_);
@@ -315,6 +316,7 @@ void SesameLock::fail_(const char *reason) {
   ESP_LOGW(TAG, "[%s] Disconnecting: %s", LOG_STR_ARG(this->get_log_name()), reason);
   this->reset_();
   this->parent()->disconnect();
+  PUBLISH_STATE(this->last_error_, reason);
 }
 
 }  // namespace esphome::sesame

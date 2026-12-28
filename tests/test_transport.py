@@ -26,7 +26,7 @@ SOURCES = [
     'components/esp32_ble_client/ble_service.cpp', 'components/esp32_ble_client/ble_characteristic.cpp',
     'components/ble_device_base/ble_device.cpp', 'components/ble_device_base/ble_client_state.cpp',
     'components/lock/lock.cpp', 'components/sensor/sensor.cpp', 'components/binary_sensor/binary_sensor.cpp',
-    'core/helpers.cpp',
+    'components/text_sensor/text_sensor.cpp', 'core/helpers.cpp',
 ]
 UNKNOWN, LOCKED, UNLOCKED, JAMMED = range(4)
 CONGESTED = '8f'
@@ -529,6 +529,20 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(self.reconnects(), auto_connect)
 
     # Diagnostics
+
+    def test_last_error_does_not_enable_history_or_replay_commands(self):
+        self.do('errors')
+        peer = self.login()
+        self.feed(peer.status())
+        self.assertEqual(self.do('advance 60000'), [])
+        self.do('unlock')
+        lines = self.do('advance 11000')
+        self.assertIn('error command not confirmed', lines)
+        self.assert_dropped(lines)
+        self.assertNotIn('error command not confirmed', self.do('closed'))
+        peer = self.login(b'wxyz', init=False)
+        self.feed(peer.status())
+        self.assertEqual(self.do('advance 60000'), [])
 
     def test_connection_uptime(self):
         self.do('diagnostics')
