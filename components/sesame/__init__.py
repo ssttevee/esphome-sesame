@@ -53,6 +53,21 @@ CONFIG_SCHEMA = cv.Schema({
 }).extend(cv.COMPONENT_SCHEMA).extend(ble_client.BLE_CLIENT_SCHEMA)
 
 
+def _validate_assignment(config):
+    client_id = config[ble_client.CONF_BLE_CLIENT_ID]
+    assigned = fv.full_config.get().data.setdefault('sesame', set())
+    if client_id in assigned:
+        raise cv.Invalid(
+            f"BLE client '{client_id}' is already assigned to a Sesame lock",
+            path=[ble_client.CONF_BLE_CLIENT_ID],
+        )
+    assigned.add(client_id)
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _validate_assignment
+
+
 async def to_code(config):
     esp32.require_mbedtls_tls_extras(['CONFIG_MBEDTLS_CCM_C'])
     var = await lock.new_lock(config['lock'])

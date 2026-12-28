@@ -37,6 +37,18 @@ class ConfigTest(unittest.TestCase):
 
     example = (ROOT / 'sesame-bt-proxy.yaml').read_text()
 
+    second_lock = '''
+  - ble_client_id: back_door_ble
+    model: sesame_5_us
+    secret: !secret sesame_secret
+    lock:
+      name: Back Door
+'''
+
+    def test_duplicate_client(self):
+        config = self.example + self.second_lock.replace('back_door_ble', 'front_door_ble')
+        self.validate(config, error="BLE client 'front_door_ble' is already assigned to a Sesame lock")
+
     def test_full_node(self):
         self.validate(self.example)
 
