@@ -28,11 +28,16 @@ class ConfigTest(unittest.TestCase):
             else:
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertNotIn(secret, result.stdout)
+                return result.stdout
 
     example = (ROOT / 'sesame-bt-proxy.yaml').read_text()
 
     def test_full_node(self):
         self.validate(self.example)
+
+    def test_diagnostic_category(self):
+        text = self.validate(self.example)
+        self.assertEqual(text.count('entity_category: diagnostic'), 4)
 
     def test_lock_only(self):
         self.validate(self.example.split('    battery_pct:')[0])

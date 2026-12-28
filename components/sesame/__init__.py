@@ -6,7 +6,7 @@ import esphome.config_validation as cv
 from esphome.components import binary_sensor, ble_client, esp32, lock, sensor
 from esphome.const import (
     CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
-    STATE_CLASS_MEASUREMENT, UNIT_PERCENT, UNIT_VOLT,
+    ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT, UNIT_PERCENT, UNIT_VOLT,
 )
 
 AUTO_LOAD = ['lock', 'sensor', 'binary_sensor']
@@ -30,13 +30,17 @@ CONFIG_SCHEMA = cv.Schema({
     cv.Required('secret'): cv.sensitive(validate_key),
     cv.Required('lock'): lock.lock_schema(SesameLock),
     cv.Optional('battery_pct'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         unit_of_measurement=UNIT_PERCENT, device_class=DEVICE_CLASS_BATTERY,
         state_class=STATE_CLASS_MEASUREMENT, accuracy_decimals=1),
     cv.Optional('battery_voltage'): sensor.sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         unit_of_measurement=UNIT_VOLT, device_class=DEVICE_CLASS_VOLTAGE,
         state_class=STATE_CLASS_MEASUREMENT, accuracy_decimals=2),
-    cv.Optional('battery_critical'): binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_BATTERY),
-    cv.Optional('connection_sensor'): binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_CONNECTIVITY),
+    cv.Optional('battery_critical'): binary_sensor.binary_sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_BATTERY),
+    cv.Optional('connection_sensor'): binary_sensor.binary_sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, device_class=DEVICE_CLASS_CONNECTIVITY),
 }).extend(cv.COMPONENT_SCHEMA).extend(ble_client.BLE_CLIENT_SCHEMA)
 
 
