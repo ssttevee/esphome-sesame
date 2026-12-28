@@ -27,9 +27,11 @@ PUBLIC = {
 def payload():
     names = {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h',
              'psa_crypt.cpp', 'psa_crypt.h'}
-    address = core.OUTPUT / 'address.py'
-    if address.exists() or address.is_symlink():
-        names.add('address.py')
+    paths = {COMPONENT / name for name in names}
+    for relative in (COMPONENT / 'address.py', Path('README.md'), Path('SECURITY.md'), Path('LICENSE')):
+        path = core.ROOT / relative
+        if path.exists() or path.is_symlink():
+            paths.add(relative)
     pins = {e['output']: e['output_sha256'] for e in core.LOCK['files'].values()}
     for name in pins:
         if not re.fullmatch(r'upstream_\w+\.(h|cpp)', name):
@@ -38,7 +40,7 @@ def payload():
     expected = {COMPONENT / name: digest for name, digest in pins.items()}
     expected.update({Path(name): digest for name, digest in PUBLIC.items()})
     files = {}
-    for relative in sorted(expected.keys() | {COMPONENT / name for name in names}):
+    for relative in sorted(expected.keys() | paths):
         path = core.ROOT / relative
         if path.resolve() != path or not path.is_file():
             raise ValueError(f'{relative}: expected regular file; run prepare_core.py first')

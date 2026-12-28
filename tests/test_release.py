@@ -42,6 +42,9 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_standalone_directory(self):
+        docs = {'README.md', 'SECURITY.md', 'LICENSE'}
+        for name in docs | {'private.md'}:
+            (self.repo / name).write_text(name)
         (self.repo / 'secrets.yaml').write_text('private')
         (self.repo / 'local.yaml').write_text('private')
         for name in ('secrets.yaml', 'debug.cpp', 'upstream_private.h', 'private.py'):
@@ -49,9 +52,11 @@ class ReleaseTest(unittest.TestCase):
         self.package()
         actual = {p.relative_to(self.output): p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
         expected = {COMPONENT / name: (self.src / name).read_bytes() for name in FILES}
-        expected.update({Path(name): (self.repo / name).read_bytes() for name in PUBLIC})
+        expected.update({Path(name): (self.repo / name).read_bytes() for name in PUBLIC | docs})
         self.assertEqual(set(self.base.iterdir()), {self.repo, self.output})
-        self.assertEqual(actual, expected)
+        self.assertEqual(actual.keys(), expected.keys())
+        for path, data in expected.items():
+            self.assertEqual(actual[path], data, str(path))
 
     def reject(self, name):
         self.package(error=name)
@@ -74,6 +79,10 @@ class ReleaseTest(unittest.TestCase):
         path.unlink()
         path.symlink_to(private)
         self.reject('sesame.h')
+
+    def test_dangling_document_symlink(self):
+        (self.repo / 'LICENSE').symlink_to('missing')
+        self.reject('LICENSE')
 
     def test_missing_digest_cannot_disable_verification(self):
         lock = self.repo / 'core.lock.json'
