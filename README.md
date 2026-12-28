@@ -1,4 +1,4 @@
-# Sesame 5 series for ESPHome
+# Sesame locks for ESPHome
 
 Lock and unlock your **Sesame 5, 5 Pro or 5 US** from Home Assistant using a Wi-Fi ESP32 near the lock. The ESP32 talks to the lock over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
 
@@ -84,6 +84,8 @@ Allow one BLE connection per lock in addition to any slots reserved by an active
 | Sesame 5 Pro | `sesame_5_pro` | Simulated lock |
 | Sesame 5 | `sesame_5` | Simulated lock |
 | Sesame 5 US | `sesame_5_us` | Physical and simulated locks |
+| Sesame 6 | `sesame_6` | Core lock path, no physical verification |
+| Sesame 6 Pro | `sesame_6_pro` | Core lock path, no physical verification |
 
 <details>
 <summary>Complete Wi-Fi configuration for a new ESP32 DevKit</summary>
@@ -141,6 +143,29 @@ packages:
 3. **Add the package.** Choose [one lock](#one-lock) or [multiple locks](#multiple-locks), paste the corresponding blocks into **Secrets** and **Edit**, and replace `RELEASE_TAG` with the published version. The package creates each BLE client for you.
 4. **Install and connect.** Select **Install** and use USB for a new board. When it joins Wi-Fi, open **Settings → Devices & services** in Home Assistant. Configure the discovered ESPHome device, or select **Add integration → ESPHome** and enter the ESP32's IP address. If prompted, use the ESPHome API encryption key, not the lock secret.
 5. **Check each lock.** With the door open and another way in, turn one lock by hand and check that the matching entity follows. Then try locking and unlocking from Home Assistant. Confirm the bolt moves before relying on automations.
+
+## Optional features
+
+Each packaged lock registers as a separate device connected through the ESP32. In Home Assistant, open that lock's device page and enable the diagnostic entities you want: **Link RSSI**, **Connection Uptime**, **Reconnect Count**, **Last Error**, **Position**, **Target**, **Motor Stopped** and **Clutch Failed**. Position and target are raw lock values, not calibrated angles. Motor activity alone doesn't establish the direction of travel.
+
+**Command tag:** Set `sesame_history_tag: Home Assistant` in the single-lock `substitutions:` or the individual lock's `vars:`. The default is `ESPHome` (maximum 29 UTF-8 bytes). This labels commands even if history reading is off.
+
+**Operation history:** In the QR tool, expand **Operation history & command tag** for a lock and enable **Read operation history**. To enable it manually for one lock, add this entry under `packages:` after `sesame:`:
+
+```yaml
+  history: github://ssttevee/esphome-sesame/packages/history.yaml@${sesame_version}
+```
+
+For multiple locks, append this entry under `files:` for each lock you want to monitor. Match its ID and name exactly:
+
+```yaml
+      - path: packages/history.yaml
+        vars:
+          sesame_id: top
+          sesame_name: Front Door Top
+```
+
+The integration requests one record after the first status and after a change in reported lock state. It shows the last retrieved operation, source, tag and approximate time, not a complete log or proof of who operated the lock. Tags may contain personal information and can appear in Home Assistant history and verbose logs.
 
 ## Troubleshooting
 

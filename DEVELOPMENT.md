@@ -32,6 +32,12 @@ Run `python tools/check_upstream.py` to compare the pinned tag to the remote. Sc
 
 Draft release notes from the source history, not the parentless distribution commit: `git log --reverse --format='- %s (%h)' PREVIOUS_SOURCE_SHA..HEAD`. For the first release omit `PREVIOUS_SOURCE_SHA..`. Review the draft and distinguish compiled targets from physical tests.
 
+## QR setup tool
+
+GitHub Pages serves `docs/` directly, without a build step. Keep everything under that directory public and free of credentials. The page uses bundled jsQR 1.4.0 (Apache 2.0) and browser Web Crypto. See [QR format notes](tools/QR.md) for supported shares. Do not add analytics, third-party scripts or network lookups to the scanner.
+
+Run `node --test tests/qr-parse.test.cjs tests/setup.cjs`, then `node tests/setup-browser.cjs` with Playwright Chromium and `qrcode` installed. The browser test uses a synthetic camera stream and a PNG, not a physical phone. Check the generated configuration against a prepared Git distribution before publishing. Update the README's publication notices and release placeholder only after verifying the public site and tag.
+
 ## Hardware checks
 
 Use a detached lock and verify its identity first. Compare lock reports to physical position, try a manual turn, then a command and its inverse. With the optional `bench.yaml` package, disable and re-enable the BLE client: stale readings should clear, a fresh status should return and no command should replay. Record session uptime, reconnects, heap and RSSI. Remove bench controls before deployment. Do not upload test firmware or secrets to CI.
