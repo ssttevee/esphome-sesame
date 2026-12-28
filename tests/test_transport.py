@@ -528,6 +528,119 @@ class TransportTest(unittest.TestCase):
             self.do('advance 200000')
             self.assertEqual(self.reconnects(), auto_connect)
 
+    # History
+
+    def history(self, peer, kind, tag=b'', timestamp=1700000000, record=1):
+        header = b'\x07\x04\x00' + record.to_bytes(4, 'little') + bytes([kind])
+        return self.feed(peer.encrypt(header + timestamp.to_bytes(4, 'little') + bytes(7) + tag))
+
+    def request(self, peer, locked=True):
+        self.assertEqual(tx(self.feed(peer.status(locked=locked))), [])
+        packets = tx(self.do('advance 1500'))
+        self.assertTrue(packets, 'missing history request')
+        self.assertEqual(peer.decrypt(packets), b'\x04\x00')
+
+    def test_history_is_one_record_per_change_not_command_confirmation(self):
+        self.do('history')
+        peer = self.login()
+        self.assertEqual(self.do('advance 1500'), [])
+        self.request(peer)
+        self.assertEqual(self.do('advance 2000'), [])
+        self.do('unlock')
+        self.assertCountEqual(self.history(peer, 2, b'\x07ESPHome'),
+                              ['operation unlock', 'source BLE', 'tag ESPHome', 'time 1700000000'])
+        self.assertEqual(self.do('advance 2000'), [])
+        self.assert_dropped(self.do('advance 9000'))
+
+    def test_history_sources_and_missing_tag(self):
+        self.do('history')
+        peer = self.login()
+        for i, (kind, tag, action, source, value) in enumerate([
+                (1, b'\x06bridge', 'lock', 'BLE', 'bridge'),
+                (8, b'', 'unlock', 'manual', ''),
+                (1, b'\x1fX', 'lock', 'WM2', 'X'),
+                (2, b'\x3dY', 'unlock', 'web', 'Y'),
+                (6, b'', 'lock', 'auto-lock', ''),
+                (2, bytes([0, 1]) + bytes(16), 'unlock', 'fingerprint', '0' * 32),
+                (10, b'', 'locked', 'motor', ''),
+                (2, bytes([0, 250]) + bytes(16), 'unlock', 'unknown', '0' * 32),
+                (1, bytes(18), 'lock', 'BLE', ''),
+        ]):
+            self.request(peer, i % 2 == 0)
+            self.assertCountEqual(self.history(peer, kind, tag, record=i),
+                                  [f'operation {action}', f'source {source}', f'tag {value}', 'time 1700000000'])
+        self.do('dump')
+        self.assertNotIn('bridge', ' '.join(self.do('logs')))
+
+    def test_history_ignores_unsolicited_empty_and_stale_records(self):
+        self.do('history')
+        peer = self.login()
+        self.assertEqual(self.history(peer, 1), [])
+        self.request(peer)
+        self.assertIn('source manual', self.history(peer, 7))
+        for i, response in enumerate([lambda: self.history(peer, 7),
+                                      lambda: self.history(peer, 8, timestamp=1600000000),
+                                      lambda: self.feed(peer.encrypt(b'\x07\x04\x05')),
+                                      lambda: self.feed(peer.encrypt(b'\x07\x04\x00'))]):
+            self.request(peer, bool(i % 2))
+            self.assertEqual(response(), [])
+            self.assertEqual(self.do('advance 60000'), [])
+
+    def test_history_no_polling_or_retry_and_reconnect_resets_wait(self):
+        self.do('history time')
+        peer = self.login()
+        self.request(peer)
+        self.feed(peer.status(locked=False))
+        self.assertEqual(self.do('advance 2000'), [])
+        self.assertEqual(self.do('advance 60000'), [])
+        self.do('disconnected')
+        self.do('closed')
+        peer = self.login(b'wxyz', init=False)
+        self.request(peer)
+        self.assertEqual(self.history(peer, 8), ['time 1700000000'])
+        self.feed(peer.status())
+        self.assertEqual(self.do('advance 60000'), [])
+
+    def test_history_rejects_controls_and_never_exposes_bytes_beyond_tag(self):
+        self.do('history')
+        peer = self.login()
+        self.request(peer)
+        self.assertIn('tag ', self.history(peer, 1, b'\x05a\nbcd'))
+        # The core may already have trimmed the decoded tag to the single available byte.
+        for i in range(1, 9):
+            self.request(peer, i % 2 == 0)
+            lines = self.history(peer, 1, b'\x1da', record=i + 1)
+            tags = [line for line in lines if line.startswith('tag ')]
+            self.assertIn(tags, (['tag '], ['tag a']))
+            self.assertIn('source BLE', lines)
+
+    def test_manual_record_is_not_attributed_to_padded_tag(self):
+        self.do('history')
+        peer = self.login()
+        self.request(peer)
+        lines = self.history(peer, 7, bytes(18))
+        self.assertIn('source manual', lines)
+        self.assertIn('tag ', lines)
+
+    def test_history_coalesces_changes_and_defers_to_commands(self):
+        self.do('history')
+        peer = self.login()
+        self.feed(peer.status())
+        self.assertEqual(peer.decrypt(tx(self.do('unlock'))), b'\x53\x07ESPHome')
+        self.assertEqual(self.do('advance 1500'), [])
+        self.feed(peer.status(locked=False))
+        self.assertEqual(self.do('advance 900'), [])
+        self.request(peer)
+        self.assertIn('source manual', self.history(peer, 7))
+        self.assertEqual(self.do('advance 60000'), [])
+
+    def test_history_failed_write_drops_link(self):
+        self.do('history')
+        peer = self.login()
+        self.feed(peer.status())
+        self.do('fail write')
+        self.assert_dropped(self.do('advance 1500'))
+
     # Diagnostics
 
     def test_last_error_does_not_enable_history_or_replay_commands(self):

@@ -339,6 +339,19 @@ int main() {
       printf("found %d\n", found);
       if (found)
         client.set_state(esp32_ble_tracker::ClientState::IDLE);
+    } else if (cmd == "history") {
+      static text_sensor::TextSensor operation, source, tag;
+      static sensor::Sensor timestamp;
+      lock_.set_operation_time(&timestamp);
+      timestamp.add_on_state_callback([](float v) { printf("time %.0f\n", v); });
+      if (a != "time") {
+        lock_.set_last_operation(&operation);
+        lock_.set_operation_source(&source);
+        lock_.set_operation_tag(&tag);
+        operation.add_on_state_callback([](const std::string &v) { printf("operation %s\n", v.c_str()); });
+        source.add_on_state_callback([](const std::string &v) { printf("source %s\n", v.c_str()); });
+        tag.add_on_state_callback([](const std::string &v) { printf("tag %s\n", v.c_str()); });
+      }
     } else if (cmd == "errors") {
       static text_sensor::TextSensor error;
       lock_.set_last_error(&error);

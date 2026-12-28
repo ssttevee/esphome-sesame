@@ -26,6 +26,10 @@ class SesameLock : public lock::Lock,
 
   void set_secret(libsesame3bt::Sesame::model_t model, const std::string &hex);
   void set_history_tag(const std::string &tag) { this->history_tag_ = tag; }
+  void set_last_operation(text_sensor::TextSensor *sensor) { this->last_operation_ = sensor; }
+  void set_operation_source(text_sensor::TextSensor *sensor) { this->operation_source_ = sensor; }
+  void set_operation_tag(text_sensor::TextSensor *sensor) { this->operation_tag_ = sensor; }
+  void set_operation_time(sensor::Sensor *sensor) { this->operation_time_ = sensor; }
   void set_last_error(text_sensor::TextSensor *sensor) { this->last_error_ = sensor; }
   void set_position(sensor::Sensor *sensor) { this->position_ = sensor; }
   void set_target(sensor::Sensor *sensor) { this->target_ = sensor; }
@@ -58,16 +62,28 @@ class SesameLock : public lock::Lock,
   void on_notify_(const uint8_t *data, uint16_t size);
   void on_core_state_(libsesame3bt::core::state_t state);
   void on_status_(const libsesame3bt::core::Status &status);
+  void on_history_(const libsesame3bt::core::History &history);
   /// Count a session that ended without a status, and pause reconnects after several in a row.
   void count_failure_();
   void end_backoff_();
-  /// Forget the session and everything it reported.
+  /// Forget the session and live readings, retaining historical diagnostics.
   void reset_();
   /// Forget the session and drop the link. Never call it from a core callback.
   void fail_(const char *reason);
 
   libsesame3bt::core::SesameClientCore core_;
   std::string history_tag_{"ESPHome"};
+  text_sensor::TextSensor *last_operation_{nullptr};
+  text_sensor::TextSensor *operation_source_{nullptr};
+  text_sensor::TextSensor *operation_tag_{nullptr};
+  sensor::Sensor *operation_time_{nullptr};
+  time_t last_history_time_{0};
+  int32_t last_history_id_{0};
+  uint32_t history_changed_{0};
+  size_t message_bytes_{0};
+  bool history_enabled_{false};
+  bool history_due_{false};
+  bool history_waiting_{false};
   text_sensor::TextSensor *last_error_{nullptr};
   sensor::Sensor *position_{nullptr};
   sensor::Sensor *target_{nullptr};

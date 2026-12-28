@@ -5,13 +5,16 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace esphome::sesame {
 
 namespace espbt = esphome::esp32_ble_tracker;
 
 using libsesame3bt::Sesame;
+using libsesame3bt::core::History;
 using libsesame3bt::core::result_t;
 using libsesame3bt::core::state_t;
 using libsesame3bt::core::Status;
@@ -22,6 +25,7 @@ static constexpr uint32_t DISCOVERY_TIMEOUT_MS = 10000;
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
 static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
 static constexpr uint32_t COMMAND_TIMEOUT_MS = 10000;
+static constexpr uint32_t HISTORY_SETTLE_MS = 1000;
 // Sessions in a row without a status: the third one pauses reconnects for 10 s, the seventh and later for 160 s.
 static constexpr uint8_t BACKOFF_FAILURES = 3;
 static constexpr uint8_t BACKOFF_MAX_FAILURES = 7;
@@ -48,6 +52,10 @@ void SesameLock::setup() {
     this->mark_failed();
     return;
   }
+  this->history_enabled_ = this->last_operation_ != nullptr || this->operation_source_ != nullptr ||
+                           this->operation_tag_ != nullptr || this->operation_time_ != nullptr;
+  if (this->history_enabled_)
+    this->core_.set_history_callback([this](auto &, const History &history) { this->on_history_(history); });
   PUBLISH_STATE(this->connection_sensor_, false);
   PUBLISH_STATE(this->reconnect_count_, 0);
 }
@@ -55,6 +63,10 @@ void SesameLock::setup() {
 void SesameLock::dump_config() {
   LOG_LOCK("", "Sesame 5 series", this);
   LOG_TEXT_SENSOR("  ", "Last Error", this->last_error_);
+  LOG_TEXT_SENSOR("  ", "Last Operation", this->last_operation_);
+  LOG_TEXT_SENSOR("  ", "Operation Source", this->operation_source_);
+  LOG_TEXT_SENSOR("  ", "Operation Tag", this->operation_tag_);
+  LOG_SENSOR("  ", "Operation Time", this->operation_time_);
   LOG_SENSOR("  ", "Position", this->position_);
   LOG_SENSOR("  ", "Target", this->target_);
   LOG_BINARY_SENSOR("  ", "Motor Stopped", this->motor_stopped_);
@@ -91,6 +103,13 @@ void SesameLock::loop() {
   } else if (this->pending_ != lock::LOCK_STATE_NONE && millis() - this->command_started_ > COMMAND_TIMEOUT_MS) {
     // Never sent again: a late unlock is worse than a lost one. The next session reports the real state.
     this->fail_("command not confirmed");
+  } else if (this->history_due_ && !this->history_waiting_ && this->pending_ == lock::LOCK_STATE_NONE &&
+             millis() - this->history_changed_ >= HISTORY_SETTLE_MS) {
+    // One outstanding read. There is no request ID: if unanswered, wait until disconnect rather than retry.
+    this->history_due_ = false;
+    this->history_waiting_ = true;
+    if (this->core_.request_history() != result_t::success)
+      this->fail_("history request write failed");
   } else if (this->connection_uptime_ != nullptr && millis() - this->uptime_updated_ >= UPTIME_INTERVAL_S * 1000) {
     // Added up, because millis() wraps after 49 days.
     this->uptime_updated_ += UPTIME_INTERVAL_S * 1000;
@@ -188,6 +207,10 @@ void SesameLock::on_notify_(const uint8_t *data, uint16_t size) {
   } else if ((data[0] & PACKET_KIND_MASK) == PACKET_PLAIN) {
     return;
   }
+  // The history callback exposes decoded tag length, but not the enclosing message length.
+  if (data[0] & PACKET_START)
+    this->message_bytes_ = 0;
+  this->message_bytes_ += size - 1;
   if (this->core_.on_received(reinterpret_cast<const std::byte *>(data), size) != result_t::success)
     this->fail_("protocol error, check the secret");
 }
@@ -246,6 +269,7 @@ void SesameLock::on_status_(const Status &status) {
   this->failures_ = 0;
   this->end_backoff_();
   // Before anything is published: automations may send a command from here.
+  const auto previous = this->reported_;
   if (status.is_critical()) {
     this->reported_ = lock::LOCK_STATE_JAMMED;
   } else {
@@ -254,6 +278,10 @@ void SesameLock::on_status_(const Status &status) {
   }
   if (this->reported_ == this->pending_ || this->reported_ == lock::LOCK_STATE_JAMMED)
     this->pending_ = lock::LOCK_STATE_NONE;
+  if (this->history_enabled_ && previous != this->reported_) {
+    this->history_due_ = true;
+    this->history_changed_ = millis();
+  }
   PUBLISH_STATE(this->battery_pct_, status.battery_pct());
   PUBLISH_STATE(this->battery_voltage_, status.voltage());
   PUBLISH_STATE(this->battery_critical_, status.battery_critical());
@@ -262,6 +290,99 @@ void SesameLock::on_status_(const Status &status) {
   PUBLISH_STATE(this->motor_stopped_, status.stopped());
   PUBLISH_STATE(this->clutch_failed_, status.is_clutch_failed());
   this->publish_state(this->reported_);
+}
+
+namespace {
+struct Operation {
+  const char *action;
+  const char *source;
+};
+
+// The record describes an event, not necessarily the cause of the most recent state change.
+Operation describe_operation(Sesame::history_type_t type) {
+  using Type = Sesame::history_type_t;
+  switch (type) {
+    case Type::ble_lock: return {"lock", "BLE"};
+    case Type::ble_unlock: return {"unlock", "BLE"};
+    case Type::wm2_lock: return {"lock", "WM2"};
+    case Type::wm2_unlock: return {"unlock", "WM2"};
+    case Type::web_lock: return {"lock", "web"};
+    case Type::web_unlock: return {"unlock", "web"};
+    case Type::autolock: return {"lock", "auto-lock"};
+    case Type::manual_locked: return {"lock", "manual"};
+    case Type::manual_unlocked: return {"unlock", "manual"};
+    case Type::manual_else: return {"other", "manual"};
+    case Type::drive_locked: return {"locked", "motor"};
+    case Type::drive_unlocked: return {"unlocked", "motor"};
+    case Type::drive_failed: return {"failed", "motor"};
+    default: return {nullptr, nullptr};  // not a known lock operation
+  }
+}
+
+const char *tag_source(libsesame3bt::history_tag_type_t type) {
+  using Type = libsesame3bt::history_tag_type_t;
+  switch (type) {
+    case Type::nfc_card: return "NFC card";
+    case Type::fingerprint: return "fingerprint";
+    case Type::password: return "password";
+    case Type::face: return "face";
+    case Type::palm_vein: return "palm vein";
+    case Type::touch_pro_lock: return "Touch Pro";
+    case Type::touch_lock: return "Touch";
+    case Type::open_sensor: return "Open Sensor";
+    case Type::face_pro_lock: return "Face Pro";
+    case Type::face_lock: return "Face";
+    case Type::remote: return "Remote";
+    case Type::remote_nano: return "Remote Nano";
+    case Type::biz_user: return "Biz user";
+    case Type::web_api: return "web API";
+    case Type::android_ble: return "Android BLE";
+    case Type::ios_ble: return "iOS BLE";
+    case Type::android_wifi: return "Android Wi-Fi";
+    case Type::ios_wifi: return "iOS Wi-Fi";
+    default: return "unknown";
+  }
+}
+}  // namespace
+
+void SesameLock::on_history_(const History &history) {
+  if (!this->history_waiting_ || !this->core_.is_session_active())
+    return;
+  this->history_waiting_ = false;
+  if (history.result != Sesame::result_code_t::success || history.time <= 0 || history.time < this->last_history_time_ ||
+      (history.time == this->last_history_time_ && history.record_id <= this->last_history_id_))
+    return;
+  auto operation = describe_operation(history.type);
+  if (operation.action == nullptr)
+    return;
+  this->last_history_time_ = history.time;
+  this->last_history_id_ = history.record_id;
+  // Only command records carry attribution. The core can interpret trailing zero padding as an NFC tag.
+  std::string_view tag;
+  using Type = Sesame::history_type_t;
+  if (history.type == Type::ble_lock || history.type == Type::ble_unlock || history.type == Type::wm2_lock ||
+      history.type == Type::wm2_unlock || history.type == Type::web_lock || history.type == Type::web_unlock) {
+    tag = {history.tag, history.tag_len};
+    if (history.history_tag_type.has_value()) {
+      if (*history.history_tag_type == libsesame3bt::history_tag_type_t::nfc_card &&
+          tag.find_first_not_of('0') == std::string_view::npos)
+        tag = {};
+      else
+        operation.source = tag_source(*history.history_tag_type);
+    } else {
+      // The core caps text to the model maximum but not to the actual bytes in a short response.
+      constexpr size_t OVERHEAD = sizeof(Sesame::message_header_t) + sizeof(Sesame::response_history_5_t) +
+                                  1 + Sesame::CMAC_TAG_SIZE;
+      if (OVERHEAD + tag.size() > this->message_bytes_ ||
+          std::any_of(tag.begin(), tag.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f; }))
+        tag = {};
+    }
+  }
+  PUBLISH_STATE(this->operation_source_, operation.source);
+  if (this->operation_tag_ != nullptr)
+    this->operation_tag_->publish_state(tag.empty() ? "" : tag.data(), tag.size());
+  PUBLISH_STATE(this->operation_time_, history.time);
+  PUBLISH_STATE(this->last_operation_, operation.action);
 }
 
 void SesameLock::count_failure_() {
@@ -294,6 +415,8 @@ void SesameLock::reset_() {
   this->attempt_open_ = false;
   this->linked_ = false;
   this->command_failed_ = false;
+  this->history_due_ = false;
+  this->history_waiting_ = false;
   this->core_.on_disconnected();
   this->pending_ = lock::LOCK_STATE_NONE;
   if (this->reported_ == lock::LOCK_STATE_NONE)
