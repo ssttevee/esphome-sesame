@@ -37,6 +37,9 @@ def build(args, work):
     config = configuration(args.board, args.profile)
     if args.mode == 'base':
         config = config.split('external_components:')[0]
+    elif args.git_ref:
+        config = config.replace('  - source: components',
+                                f'  - source:\n      type: git\n      url: {ROOT.as_uri()}\n      ref: {args.git_ref}')
     else:
         shutil.copytree(args.components, work / 'components')
     (work / 'node.yaml').write_text(config)
@@ -72,6 +75,8 @@ if __name__ == '__main__':
     parser.add_argument('mode', nargs='?', choices=['generate', 'base'])
     parser.add_argument('--board', choices=BOARDS, default='s3')
     parser.add_argument('--profile', choices=['lock-only', 'full', 'proxy'], default='full')
-    parser.add_argument('--components', type=Path, default=ROOT / 'components')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--components', type=Path, default=ROOT / 'components')
+    source.add_argument('--git-ref', help='fetch a local distribution ref through ESPHome')
     with tempfile.TemporaryDirectory(prefix='sesame-check-') as directory:
         build(parser.parse_args(), Path(directory))

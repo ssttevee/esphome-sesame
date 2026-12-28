@@ -31,11 +31,10 @@ jobs:
             stable) pip install esphome ;;
             prerelease) pip install --pre esphome ;;
           esac
-      - run: python prepare_core.py
-      - run: python release.py --output "$RUNNER_TEMP/release"
-      - name: Compile released component
+      - run: python release.py --candidate
+      - name: Compile from isolated Git distribution
         run: >-
-          python tests/build.py --components "$RUNNER_TEMP/release/components"
+          python tests/build.py --git-ref "dist/$(git rev-parse HEAD)"
           --board '${{ matrix.board }}' --profile '${{ matrix.profile }}'
       # The native build installs ESP-IDF, required by the host tests.
       - name: Run host tests without skips
