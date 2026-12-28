@@ -14,6 +14,7 @@ class ConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
             shutil.copytree(ROOT / 'components', here / 'components')
+            shutil.copytree(ROOT / 'packages', here / 'packages')
             shutil.copyfile(ROOT / 'bench.yaml', here / 'bench.yaml')
             shutil.copyfile(ROOT / 'minimal.yaml', here / 'minimal.yaml')
             (here / 'node.yaml').write_text(config)
@@ -88,6 +89,17 @@ external_components:''')
         text = self.validate('packages:\n  bench: !include bench.yaml\n' + self.example)
         for label in ('Link RSSI', 'Free Heap', 'Minimum Heap', 'Node Uptime', 'Bench BLE'):
             self.assertIn('name: Sesame ' + label, text)
+
+    def test_default_package_model(self):
+        cfg = self.example.split('esp32_ble_tracker:')[0] + '''
+substitutions:
+  sesame_mac: !secret sesame_mac
+  sesame_secret: !secret sesame_secret
+packages:
+  sesame: !include packages/sesame.yaml
+'''
+        self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_us,',
+                      self.validate(cfg, generate=True))
 
     def test_minimal_package(self):
         cfg = self.example.split('esp32_ble_tracker:')[0] + 'packages:\n  lock_node: !include minimal.yaml\n'

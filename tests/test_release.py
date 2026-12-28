@@ -141,6 +141,7 @@ esp32:
     type: esp-idf
 substitutions:
   sesame_version: fixture
+  sesame_model: sesame_5_pro
   sesame_name: Front Door
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
@@ -152,6 +153,7 @@ packages:
         self.assertEqual(result.returncode, 0, result.stdout)
         src = node / '.esphome/build/package-test/src'
         main = (src / 'main.cpp').read_text()
+        self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro,', main)
         for suffix in ('', ' Battery', ' Battery Voltage', ' Battery Critical', ' Connection'):
             self.assertIn('Front Door' + suffix, main)
         self.assertTrue((src / 'esphome' / COMPONENT / 'upstream_ClientCore.cpp').is_file())

@@ -1,6 +1,7 @@
 # Keep credentials in the device YAML via !secret substitutions.
 substitutions:
   sesame_name: Sesame Lock
+  sesame_model: sesame_5_us
   sesame_version: local
 
 external_components:
@@ -12,7 +13,7 @@ ble_client:
     mac_address: ${sesame_mac}
 
 sesame:
-  - model: sesame_5_us
+  - model: ${sesame_model}
     ble_client_id: sesame_ble_client
     secret: ${sesame_secret}
     lock:
