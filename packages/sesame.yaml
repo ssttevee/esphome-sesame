@@ -2,27 +2,10 @@
 substitutions:
   sesame_name: Sesame Lock
   sesame_model: sesame_5_us
-  sesame_version: local
 
-external_components:
-  - source: "${'components' if sesame_version == 'local' else 'github://ssttevee/esphome-sesame@' ~ sesame_version}"
-    components: [sesame]
-
-ble_client:
-  - id: sesame_ble_client
-    mac_address: ${sesame_mac}
-
-sesame:
-  - model: ${sesame_model}
-    ble_client_id: sesame_ble_client
-    secret: ${sesame_secret}
-    lock:
-      name: "${sesame_name}"
-    battery_pct:
-      name: "${sesame_name} Battery"
-    battery_voltage:
-      name: "${sesame_name} Battery Voltage"
-    battery_critical:
-      name: "${sesame_name} Battery Critical"
-    connection_sensor:
-      name: "${sesame_name} Connection"
+packages:
+  sesame_base: !include base.yaml
+  sesame_lock: !include
+    file: lock.yaml
+    vars:
+      sesame_id: sesame

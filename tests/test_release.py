@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path('components/sesame')
 PUBLIC = {'minimal.yaml', 'sesame-bt-proxy.yaml', 'secrets.example.yaml', 'bench.yaml', 'address.py'}
-PUBLIC.add('packages/sesame.yaml')
+PUBLIC.update({'packages/sesame.yaml', 'packages/base.yaml', 'packages/lock.yaml'})
 CORE = {entry['output'] for entry in json.loads((ROOT / 'core.lock.json').read_text())['files'].values()}
 FILES = CORE | {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h', 'psa_crypt.cpp',
                 'psa_crypt.h', 'LICENSE.libsesame3bt-core'}
@@ -121,6 +121,41 @@ class ReleaseTest(unittest.TestCase):
         self.reject('LICENSE.libsesame3bt-core')
 
     def test_git_package(self):
+        self.check_git_package('''  sesame_model: sesame_5_pro
+  sesame_name: Front Door
+  sesame_mac: !secret sesame_mac
+  sesame_secret: !secret sesame_secret
+packages:
+  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
+''', ['Front Door'])
+
+    def test_git_multiple_locks(self):
+        main = self.check_git_package('''packages:
+  sesame:
+    url: https://github.com/ssttevee/esphome-sesame.git
+    ref: ${sesame_version}
+    files:
+      - packages/base.yaml
+      - path: packages/lock.yaml
+        vars:
+          sesame_id: top
+          sesame_name: Top
+          sesame_model: sesame_5_pro
+          sesame_mac: !secret sesame_mac
+          sesame_secret: !secret sesame_secret
+      - path: packages/lock.yaml
+        vars:
+          sesame_id: bottom
+          sesame_name: Bottom
+          sesame_model: sesame_5_us
+          sesame_mac: !secret bottom_mac
+          sesame_secret: !secret bottom_secret
+''', ['Top', 'Bottom'])
+        self.assertIn('top_ble', main)
+        self.assertIn('bottom_ble', main)
+        self.assertIn('model_t::sesame_5_us, "' + '02' * 16 + '"', main)
+
+    def check_git_package(self, snippet, names):
         self.package()
         origin = self.output
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
@@ -132,7 +167,8 @@ class ReleaseTest(unittest.TestCase):
             subprocess.run(['git', *args], cwd=origin, env=env, check=True, capture_output=True)
         node = self.base / 'consumer'
         node.mkdir()
-        (node / 'secrets.yaml').write_text("sesame_mac: 'CA:FE:BA:BE:12:34'\nsesame_secret: '" + '01' * 16 + "'\n")
+        (node / 'secrets.yaml').write_text("sesame_mac: 'CA:FE:BA:BE:12:34'\nsesame_secret: '" + '01' * 16 + "'\n"
+                                           "bottom_mac: 'CA:FE:BA:BE:12:35'\nbottom_secret: '" + '02' * 16 + "'\n")
         (node / 'node.yaml').write_text('''esphome:
   name: package-test
 esp32:
@@ -141,22 +177,19 @@ esp32:
     type: esp-idf
 substitutions:
   sesame_version: fixture
-  sesame_model: sesame_5_pro
-  sesame_name: Front Door
-  sesame_mac: !secret sesame_mac
-  sesame_secret: !secret sesame_secret
-packages:
-  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
-''')
+''' + snippet)
         result = subprocess.run([sys.executable, '-m', 'esphome', 'compile', '--only-generate', 'node.yaml'],
                                 cwd=node, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(result.returncode, 0, result.stdout)
         src = node / '.esphome/build/package-test/src'
         main = (src / 'main.cpp').read_text()
         self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro,', main)
-        for suffix in ('', ' Battery', ' Battery Voltage', ' Battery Critical', ' Connection'):
-            self.assertIn('Front Door' + suffix, main)
+        self.assertEqual(main.count('->set_secret('), len(names))
+        for name in names:
+            for suffix in ('', ' Battery', ' Battery Voltage', ' Battery Critical', ' Connection'):
+                self.assertIn(name + suffix, main)
         self.assertTrue((src / 'esphome' / COMPONENT / 'upstream_ClientCore.cpp').is_file())
+        return main
 
     def test_git_external_component(self):
         self.package()

@@ -16,7 +16,9 @@ COMPONENT = Path('components/sesame')
 # Only ship reviewed examples, never a user's personalized copy. Update these
 # digests after reviewing changes for credentials, including comments.
 PUBLIC = {
-    'packages/sesame.yaml': 'd929065f72ebc39ebcf8fa84684920db80b3ca6b4552132feb74229d190ffff2',
+    'packages/base.yaml': 'f94f9c6eeaf51e74cb9736f988892dc96c89ddde2f7aa15972ae8ee2ff8c0cde',
+    'packages/lock.yaml': 'a904dde533ae45382fb059403fe31214f4bd48e6ba22fc8d470218bdca97dc94',
+    'packages/sesame.yaml': '95f7a4b3ea81d7087704cbfc15b392a644ef188603877bbae341131fd2a5513f',
     'minimal.yaml': 'f5136d4daba8fe5d9e8789ba9b2c5c41b102091e9a1cc1cb52ff6086d5063c3d',
     'sesame-bt-proxy.yaml': '1711968ee4af2c4fc12a2442d03161402404271f8c107e2fc2e6280c8ea2ec2f',
     'secrets.example.yaml': 'f591a9a1963d7917fea3184d21251a0a0bd146a747098c22e83854c3eaff5cf4',

@@ -1,0 +1,19 @@
+# Include once per lock with a unique sesame_id and device-local secrets.
+ble_client:
+  - id: ${sesame_id}_ble_client
+    mac_address: ${sesame_mac}
+
+sesame:
+  - model: ${sesame_model}
+    ble_client_id: ${sesame_id}_ble_client
+    secret: ${sesame_secret}
+    lock:
+      name: "${sesame_name}"
+    battery_pct:
+      name: "${sesame_name} Battery"
+    battery_voltage:
+      name: "${sesame_name} Battery Voltage"
+    battery_critical:
+      name: "${sesame_name} Battery Critical"
+    connection_sensor:
+      name: "${sesame_name} Connection"
