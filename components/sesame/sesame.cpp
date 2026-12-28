@@ -201,7 +201,7 @@ void SesameLock::control(const lock::LockCall &call) {
   if (!target.has_value() || (*target != lock::LOCK_STATE_LOCKED && *target != lock::LOCK_STATE_UNLOCKED))
     return;
   if (!this->linked_ || this->command_failed_ || !this->parent()->connected() || !this->core_.is_session_active()) {
-    ESP_LOGW(TAG, "Not connected, command dropped");
+    ESP_LOGW(TAG, "[%s] Not connected, command dropped", LOG_STR_ARG(this->get_log_name()));
     return;
   }
   // The new state is published when the lock reports it.
@@ -219,7 +219,8 @@ void SesameLock::control(const lock::LockCall &call) {
 }
 
 void SesameLock::on_core_state_(state_t state) {
-  ESP_LOGD(TAG, "Session state %d", static_cast<int>(state));
+  ESP_LOGD(TAG, "[%s] Session state %s", LOG_STR_ARG(this->get_log_name()),
+           state == state_t::active ? "active" : state == state_t::authenticating ? "authenticating" : "idle");
   if (state == state_t::active) {
     this->phase_started_ = this->uptime_updated_ = millis();
     this->uptime_s_ = 0;
@@ -266,7 +267,8 @@ void SesameLock::count_failure_() {
   this->backoff_started_ = millis();
   // Unlike set_enabled(), this neither overrides nor shows up in the user's client switch.
   this->parent()->set_auto_connect(false);
-  ESP_LOGW(TAG, "Repeated failures, next connection in %u s", static_cast<unsigned>(this->backoff_ms_ / 1000));
+  ESP_LOGW(TAG, "[%s] Repeated failures, next connection in %u s", LOG_STR_ARG(this->get_log_name()),
+           static_cast<unsigned>(this->backoff_ms_ / 1000));
 }
 
 void SesameLock::end_backoff_() {
@@ -296,7 +298,7 @@ void SesameLock::reset_() {
 }
 
 void SesameLock::fail_(const char *reason) {
-  ESP_LOGW(TAG, "Disconnecting: %s", reason);
+  ESP_LOGW(TAG, "[%s] Disconnecting: %s", LOG_STR_ARG(this->get_log_name()), reason);
   this->reset_();
   this->parent()->disconnect();
 }

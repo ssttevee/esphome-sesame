@@ -107,7 +107,7 @@ class TransportTest(unittest.TestCase):
         self.do('lock')
         self.do('dump')
         logs = ' '.join(self.do('logs')).lower()
-        self.assertIn('session state 2', logs)
+        self.assertIn('session state active', logs)
         self.assertNotIn(KEY, logs)
         self.assertNotIn(peer.session.hex(), logs)
 
