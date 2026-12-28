@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path('components/sesame')
 PUBLIC = {'minimal.yaml', 'sesame-bt-proxy.yaml', 'secrets.example.yaml', 'bench.yaml', 'address.py'}
-PUBLIC.update({'packages/sesame.yaml', 'packages/base.yaml', 'packages/lock.yaml'})
+PUBLIC.update({'packages/sesame.yaml', 'packages/base.yaml', 'packages/lock.yaml', 'packages/history.yaml'})
 CORE = {entry['output'] for entry in json.loads((ROOT / 'core.lock.json').read_text())['files'].values()}
 FILES = CORE | {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h', 'psa_crypt.cpp',
                 'psa_crypt.h', 'LICENSE.libsesame3bt-core'}
@@ -145,7 +145,34 @@ packages:
                 self.assertTrue(f'{prefix}_lock->set_{key}({prefix}_{key})' in main, key)
 
     def test_git_multiple_locks(self):
-        main = self.check_git_package('''packages:
+        main = self.check_git_package(self.two_locks, ['Top', 'Bottom'])
+        self.assertFalse('->set_last_operation(' in main)
+        self.check_multiple_bindings(main)
+
+    def test_git_single_history(self):
+        main = self.check_git_package('''  sesame_model: sesame_5_pro
+  sesame_mac: !secret sesame_mac
+  sesame_secret: !secret sesame_secret
+packages:
+  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
+  history: github://ssttevee/esphome-sesame/packages/history.yaml@${sesame_version}
+''', ['Sesame Lock'])
+        self.assertTrue('sesame_lock->set_last_operation(sesame_last_operation)' in main)
+        self.assertTrue('Sesame Lock Last Operation' in main)
+
+    def test_git_optional_history(self):
+        main = self.check_git_package(self.two_locks + '''      - path: packages/history.yaml
+        vars:
+          sesame_id: bottom
+          sesame_name: Bottom
+''', ['Top', 'Bottom'])
+        self.check_multiple_bindings(main)
+        for key in ('last_operation', 'operation_tag', 'operation_source', 'operation_time'):
+            self.assertEqual(main.count(f'->set_{key}('), 1)
+            self.assertTrue(f'bottom_lock->set_{key}(bottom_{key})' in main)
+            self.assertTrue(f'bottom_{key}->set_device_(bottom_device)' in main)
+
+    two_locks = '''packages:
   sesame:
     url: https://github.com/ssttevee/esphome-sesame.git
     ref: ${sesame_version}
@@ -166,7 +193,9 @@ packages:
           sesame_model: sesame_5_us
           sesame_mac: !secret bottom_mac
           sesame_secret: !secret bottom_secret
-''', ['Top', 'Bottom'])
+'''
+
+    def check_multiple_bindings(self, main):
         self.check_device(main, 'top', 'Top')
         self.check_device(main, 'bottom', 'Bottom')
         self.assertTrue('top_ble_client->set_address(0xCAFEBABE1234ULL)' in main)
@@ -175,7 +204,6 @@ packages:
         self.assertTrue('bottom_lock->set_history_tag("ESPHome")' in main)
         self.assertTrue('top_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro, "' + '01' * 16 + '"' in main)
         self.assertTrue('bottom_lock->set_secret(libsesame3bt::Sesame::model_t::sesame_5_us, "' + '02' * 16 + '"' in main)
-        self.assertFalse('->set_last_operation(' in main)
 
     def check_git_package(self, snippet, names):
         self.package()

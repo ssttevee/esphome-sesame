@@ -34,6 +34,16 @@ def validate_key(value):
     return value
 
 
+def _lock_id(config):
+    # !extend matches the outer list item's id. Keep the original lock.id form too.
+    if isinstance(config, dict) and 'id' in config and isinstance(config.get('lock'), dict):
+        if 'id' in config['lock']:
+            raise cv.Invalid('Specify only one of id and lock.id')
+        config = config.copy()
+        config['lock'] = {**config['lock'], 'id': config.pop('id')}
+    return config
+
+
 TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_tag')
 
 CONFIG_SCHEMA = cv.Schema({
@@ -74,6 +84,7 @@ CONFIG_SCHEMA = cv.Schema({
     **{cv.Optional(key): text_sensor.text_sensor_schema(entity_category=ENTITY_CATEGORY_DIAGNOSTIC)
        for key in TEXT_ENTITIES},
 }).extend(cv.COMPONENT_SCHEMA).extend(ble_client.BLE_CLIENT_SCHEMA)
+CONFIG_SCHEMA = cv.All(_lock_id, CONFIG_SCHEMA)
 
 
 def _validate_assignment(config):

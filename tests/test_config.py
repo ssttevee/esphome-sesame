@@ -66,6 +66,9 @@ external_components:''')
         self.assertEqual(cpp.count('->set_reconnect_backoff(true)'), 1)
         self.assertIn('sesame_5_lock->set_reconnect_backoff(true)', cpp)
 
+    def test_ambiguous_lock_id(self):
+        self.validate(self.example + '\n    id: another_lock\n', error='only one of id and lock.id')
+
     def test_ambiguous_client(self):
         config = self.two_clients().replace('ble_client_id: front_door_ble\n    ', '')
         self.validate(config, error="Too many candidates found for 'ble_client_id'")

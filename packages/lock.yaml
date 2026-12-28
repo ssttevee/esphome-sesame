@@ -24,12 +24,12 @@ sensor:
     update_interval: 60s
 
 sesame:
-  - model: ${sesame_model}
+  - id: ${sesame_id}_lock
+    model: ${sesame_model}
     ble_client_id: ${sesame_id}_ble_client
     secret: ${sesame_secret}
     history_tag: "${sesame_history_tag}"
     lock:
-      id: ${sesame_id}_lock
       device_id: ${sesame_id}_device
       name: "${sesame_name}"
     battery_pct:
