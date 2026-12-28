@@ -270,6 +270,8 @@ int main() {
     esp_ble_gattc_cb_param_t p{};
     if (cmd == "init") {
       init(a, b);
+    } else if (cmd == "tag") {
+      lock_.set_history_tag(a);
     } else if (cmd == "table") {
       has_service = a.find('s') != std::string::npos;
       has_tx = a.find('t') != std::string::npos;

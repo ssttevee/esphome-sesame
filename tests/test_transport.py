@@ -238,6 +238,18 @@ class TransportTest(unittest.TestCase):
 
     # Commands
 
+    def test_custom_tag_is_sent_without_history_reads_or_logging(self):
+        tag = '玄関-bridge'
+        self.do('tag ' + tag)
+        peer = self.login()
+        self.feed(peer.status())
+        for verb, code in [('unlock', 0x53), ('lock', 0x52)]:
+            self.assertEqual(peer.decrypt(tx(self.do(verb))), bytes([code, len(tag.encode())]) + tag.encode())
+            self.feed(peer.status(locked=verb == 'lock'))
+            self.assertEqual(self.do('advance 60000'), [])
+        self.do('dump')
+        self.assertNotIn(tag, ' '.join(self.do('logs')))
+
     def test_commands_wait_for_confirmation(self):
         self.check_commands(self.login())
 

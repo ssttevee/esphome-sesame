@@ -18,7 +18,6 @@ using libsesame3bt::core::Status;
 
 ESPHOME_LOG_TAG(TAG, "sesame");
 
-static constexpr const char *HISTORY_TAG = "ESPHome";
 static constexpr uint32_t DISCOVERY_TIMEOUT_MS = 10000;
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
 static constexpr uint32_t FIRST_STATUS_TIMEOUT_MS = 10000;  // the lock reports its state right after the login
@@ -206,7 +205,7 @@ void SesameLock::control(const lock::LockCall &call) {
   }
   // The new state is published when the lock reports it.
   const auto result =
-      *target == lock::LOCK_STATE_LOCKED ? this->core_.lock(HISTORY_TAG) : this->core_.unlock(HISTORY_TAG);
+      *target == lock::LOCK_STATE_LOCKED ? this->core_.lock(this->history_tag_) : this->core_.unlock(this->history_tag_);
   // An automation may have called this from inside a core callback, so loop() drops the link.
   if (result != result_t::success) {
     this->command_failed_ = true;
