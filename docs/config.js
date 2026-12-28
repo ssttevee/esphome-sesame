@@ -25,8 +25,10 @@ packages:
     if (!Object.hasOwn(models, model)) throw Error('Choose the model printed on the lock.');
     if (!/^[\p{L}\p{M}\p{N} ._()’-]{1,48}$/u.test(name) || !/[\p{L}\p{N}]/u.test(name))
       throw Error('Use a lock name with letters, numbers, spaces or dashes (up to 48 characters).');
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
-    const id = /^[a-z]/.test(slug) ? slug : 'lock_' + (slug || mac.replaceAll(':','').toLowerCase());
+    // Derive identifiers from the name only; never embed the Bluetooth address in device YAML.
+    const slug = name.normalize().toLowerCase().replace(/[^\x00-\x7f]/gu, c => '_u'+c.codePointAt(0).toString(16)+'_')
+      .replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+    const id = /^[a-z]/.test(slug) ? slug : 'lock_' + slug;
     if (addresses.has(mac)) throw Error('This lock is already listed. Scan a different lock.');
     if (ids.has(id)) throw Error('Use a distinct name for each lock.');
     addresses.add(mac); ids.add(id);

@@ -38,5 +38,7 @@ test('reject ambiguous assignments and unsafe substitutions', () => {
     assert.throws(()=>generate([a,bad]));
   assert.throws(()=>generate([a],'main'));
   assert.throws(()=>generate([a],'v1\nlogger:'));
-  assert.doesNotThrow(()=>generate([{...a,name:'玄関'}],'v0.1.0-beta.1',true));
+  const pair = generate([{...a,name:'玄関上'},{...b,name:'玄関下'}]);
+  assert.ok(!pair.device.toLowerCase().includes(a.mac.replaceAll(':','').toLowerCase()));
+  assert.throws(()=>generate([{...a,name:'玄関'},{...b,name:'玄関'}]));
 });
