@@ -26,6 +26,12 @@ Run the native build before the host suite: the tests need ESP-IDF 6 sources (`I
 
 `--candidate` creates a parentless local branch from an allowlist. Inspect `git ls-tree -r "$ref"` and `git rev-parse "$ref"`. Verify the candidate from a second clean clone before release. Only tag the tested distribution commit, not `main`. No push or tag is automatic. Keep the matching development commit accessible for reproducibility.
 
+## Maintaining releases
+
+Run `python tools/check_upstream.py` to compare the pinned tag to the remote. Scheduled and manual CI runs report newer stable tags without installing them. See [the offline updater guide](tools/UPDATE.md) for preview, review and explicit application. Never refresh a pin just to accommodate an ESPHome upgrade.
+
+Draft release notes from the source history, not the parentless distribution commit: `git log --reverse --format='- %s (%h)' PREVIOUS_SOURCE_SHA..HEAD`. For the first release omit `PREVIOUS_SOURCE_SHA..`. Review the draft and distinguish compiled targets from physical tests.
+
 ## Hardware checks
 
 Use a detached lock and verify its identity first. Compare lock reports to physical position, try a manual turn, then a command and its inverse. With the optional `bench.yaml` package, disable and re-enable the BLE client: stale readings should clear, a fresh status should return and no command should replay. Record session uptime, reconnects, heap and RSSI. Remove bench controls before deployment. Do not upload test firmware or secrets to CI.

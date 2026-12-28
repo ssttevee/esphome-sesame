@@ -49,7 +49,7 @@ For a local installation, put the prepared `components/` and [minimal.yaml](mini
 
 - **Never connects:** confirm the MAC, move closer and close competing BLE clients.
 - **Repeated login failures:** check the model and key. Three consecutive sessions without status pause automatic reconnects for 10 seconds, doubling up to 160 seconds. Fresh status clears the pause. Manually managed clients are exempt.
-- **Unknown after a command:** login, first status and state-changing command confirmation each have a 10-second timeout. The component disconnects on timeout. Check the actual position and wait for fresh status rather than retrying blindly.
+- **Unknown after a command:** discovery, login, first status and state-changing command confirmation each have a 10-second timeout. Reversing a pending command needs fresh confirmation even if the last report matched the new target. The component disconnects on timeout. Check the actual position and wait for fresh status rather than retrying blindly.
 
 Optional diagnostics alongside `lock`:
 
