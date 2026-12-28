@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path('components/sesame')
 PUBLIC = {'minimal.yaml', 'sesame-bt-proxy.yaml', 'secrets.example.yaml', 'bench.yaml', 'address.py'}
+PUBLIC.add('packages/sesame.yaml')
 CORE = {entry['output'] for entry in json.loads((ROOT / 'core.lock.json').read_text())['files'].values()}
 FILES = CORE | {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h', 'psa_crypt.cpp',
                 'psa_crypt.h', 'LICENSE.libsesame3bt-core'}
@@ -27,6 +28,7 @@ class ReleaseTest(unittest.TestCase):
         self.src = self.repo / COMPONENT
         self.src.mkdir(parents=True)
         for name in PUBLIC | {'core.lock.json', 'prepare_core.py', 'release.py'}:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.repo / name)
         for name in FILES:
             shutil.copyfile(ROOT / COMPONENT / name, self.src / name)
@@ -117,6 +119,42 @@ class ReleaseTest(unittest.TestCase):
     def test_modified_license(self):
         (self.src / 'LICENSE.libsesame3bt-core').write_text('modified')
         self.reject('LICENSE.libsesame3bt-core')
+
+    def test_git_package(self):
+        self.package()
+        origin = self.output
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
+                   GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{origin.as_uri()}.insteadOf',
+                   GIT_CONFIG_VALUE_0='https://github.com/ssttevee/esphome-sesame.git')
+        for args in (['init', '-b', 'fixture'], ['add', '.'],
+                     ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture']):
+            subprocess.run(['git', *args], cwd=origin, env=env, check=True, capture_output=True)
+        node = self.base / 'consumer'
+        node.mkdir()
+        (node / 'secrets.yaml').write_text("sesame_mac: 'CA:FE:BA:BE:12:34'\nsesame_secret: '" + '01' * 16 + "'\n")
+        (node / 'node.yaml').write_text('''esphome:
+  name: package-test
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+substitutions:
+  sesame_version: fixture
+  sesame_name: Front Door
+  sesame_mac: !secret sesame_mac
+  sesame_secret: !secret sesame_secret
+packages:
+  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
+''')
+        result = subprocess.run([sys.executable, '-m', 'esphome', 'compile', '--only-generate', 'node.yaml'],
+                                cwd=node, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        src = node / '.esphome/build/package-test/src'
+        main = (src / 'main.cpp').read_text()
+        for suffix in ('', ' Battery', ' Battery Voltage', ' Battery Critical', ' Connection'):
+            self.assertIn('Front Door' + suffix, main)
+        self.assertTrue((src / 'esphome' / COMPONENT / 'upstream_ClientCore.cpp').is_file())
 
     def test_git_external_component(self):
         self.package()

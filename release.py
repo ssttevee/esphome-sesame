@@ -16,6 +16,7 @@ COMPONENT = Path('components/sesame')
 # Only ship reviewed examples, never a user's personalized copy. Update these
 # digests after reviewing changes for credentials, including comments.
 PUBLIC = {
+    'packages/sesame.yaml': '56f926ca707884007ab79439ed79a7b353886eb3e5b2a39553e468742d3e47ea',
     'minimal.yaml': 'f5136d4daba8fe5d9e8789ba9b2c5c41b102091e9a1cc1cb52ff6086d5063c3d',
     'sesame-bt-proxy.yaml': '1711968ee4af2c4fc12a2442d03161402404271f8c107e2fc2e6280c8ea2ec2f',
     'secrets.example.yaml': 'f591a9a1963d7917fea3184d21251a0a0bd146a747098c22e83854c3eaff5cf4',
@@ -56,8 +57,8 @@ def package(output):
     with ExitStack() as rollback:
         output.mkdir(parents=True)
         rollback.callback(shutil.rmtree, output)
-        (output / COMPONENT).mkdir(parents=True)
         for path, data in files.items():
+            (output / path).parent.mkdir(parents=True, exist_ok=True)
             (output / path).write_bytes(data)
         rollback.pop_all()
 
