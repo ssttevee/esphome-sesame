@@ -1,9 +1,12 @@
 // Run with playwright + qrcode installed, from the repository root.
-// Synthetic payloads isolate the camera/image pipeline from the Sesame parser.
+// Synthetic OS3 shares pass through jsQR, Web Crypto and the YAML generator.
 const {chromium} = require('playwright');
 const qr = require('qrcode');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+function share(n) {
+ const payload = Buffer.concat([Buffer.of(7),Buffer.alloc(16,n),Buffer.alloc(6),Buffer.alloc(16,n+10)]);
+ return `ssm://UI?t=sk&sk=${payload.toString('base64')}&l=${n-1}&n=Front%20${n===1?'Top':'Bottom'}`;
+}
 (async()=>{
  const browser = await chromium.launch();
  try {
@@ -15,13 +18,13 @@ const fs = require('node:fs');
  await page.route('**/*', route=>{
    const url = new URL(route.request().url());
    if (url.origin!==origin || !/^\/[a-zA-Z0-9/.\-]*$/.test(url.pathname)) {errors.push('unexpected request');return route.abort();}
-   if(url.pathname==='/parse.js')return route.fulfill({contentType:'application/javascript',body:`window.SesameQR={parse(text){if(!['first','second'].includes(text))throw Error('bad');return {name:text,model:'sesame_5_pro',mac:'CA:FE:BA:BE:12:3'+(text==='first'?1:2),secret:(text==='first'?'01':'02').repeat(16)}}}`});
+   if (process.argv[2] && url.pathname === '/') return route.fulfill({path:process.argv[2]});
    return route.fulfill({path:'docs'+(url.pathname==='/'?'/index.html':url.pathname)});
  });
  await page.goto(origin);
  const $=s=>page.locator(s);
  await $('#camera').waitFor({timeout:2000});
- const image=await qr.toDataURL('first',{width:400});
+ const image=await qr.toDataURL(share(1),{width:400});
  await page.evaluate(async src=>{
    const img=new Image();img.src=src;await img.decode();const c=document.createElement('canvas'); c.width=c.height=400;c.getContext('2d').drawImage(img,0,0);
    navigator.mediaDevices.getUserMedia=async()=>{
@@ -33,8 +36,9 @@ const fs = require('node:fs');
  await $('#camera').click();await $('#locks input').first().waitFor();
  assert.equal(await page.evaluate(()=>window.feed.getTracks()[0].readyState),'ended');
  const load=async name=>$('#file').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:await qr.toBuffer(name)});
- await load('first');await page.getByText(/already listed/).waitFor();
- await load('second');await $('#locks input').nth(1).waitFor();
+ assert.match(await $('#device').textContent(), /sesame_model: sesame_5_pro/);
+ await load(share(1));await page.getByText(/already listed/).waitFor();
+ await load(share(2));await $('#locks input').nth(1).waitFor();
  await $('#version').fill('v1.2.3');
  assert.equal((await $('#device').textContent()).match(/path: packages\/lock.yaml/g).length,2);
  assert.ok(!(await $('body').innerText()).includes('01'.repeat(16)));
