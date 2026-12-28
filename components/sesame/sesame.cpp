@@ -210,8 +210,8 @@ void SesameLock::control(const lock::LockCall &call) {
   // An automation may have called this from inside a core callback, so loop() drops the link.
   if (result != result_t::success) {
     this->command_failed_ = true;
-  } else if (*target == this->reported_) {
-    this->pending_ = lock::LOCK_STATE_NONE;  // the lock has no change to report
+  } else if (this->pending_ == lock::LOCK_STATE_NONE && *target == this->reported_) {
+    return;  // Only a genuinely redundant command can be silent. A reversal still needs confirmation.
   } else if (*target != this->pending_) {
     this->pending_ = *target;
     this->command_started_ = millis();

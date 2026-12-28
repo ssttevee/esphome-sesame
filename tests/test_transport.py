@@ -263,6 +263,16 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(tx(self.feed(peer.status())), [])
         self.assertEqual(self.do('advance 60000'), [])
 
+    def test_reversal_waits_for_fresh_confirmation(self):
+        peer = self.login()
+        self.feed(peer.status())
+        self.do('unlock')
+        self.do('advance 6000')
+        self.do('lock')  # last reported state, but unlock is in flight
+        self.feed(peer.status(locked=False))
+        self.assertNotIn('close', self.do('advance 6000'))
+        self.assert_dropped(self.do('advance 5000'))
+
     def test_answered_commands_keep_link(self):
         peer = self.login()
         fault = b'\x08\x51' + (2925).to_bytes(2, 'little') + bytes(4) + bytes([0x08])
