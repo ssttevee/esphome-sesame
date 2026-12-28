@@ -22,6 +22,17 @@ test('multi format with one or more locks and stable identifiers', () => {
   assert.ok(both.secrets.includes(`sesame_front_bottom_secret: "${b.secret}"`));
   assert.ok(!both.device.includes(a.secret) && !both.device.includes(b.secret));
 });
+test('optional history and command labels follow each lock', () => {
+  const item = {...a,history:true,tag:'Home Assistant'};
+  const single = generate([item]).device;
+  assert.match(single,/history: github:.*history.yaml@/);
+  assert.match(single,/sesame_history_tag: "Home Assistant"/);
+  assert.throws(()=>generate([{...a,tag:'界'.repeat(10)}]));
+  assert.throws(()=>generate([{...a,tag:'${unsafe}'}]));
+  const multi = generate([item,b]).device;
+  assert.equal(multi.match(/path: packages\/history.yaml/g).length,1);
+  assert.equal(multi.match(/sesame_id: front_door/g).length,2);
+});
 test('reject ambiguous assignments and unsafe substitutions', () => {
   for (const bad of [a,{...b,name:'Front-Door'},{...b,model:'unknown'},{...b,name:'${unsafe}'},{...b,secret:'bad'}])
     assert.throws(()=>generate([a,bad]));

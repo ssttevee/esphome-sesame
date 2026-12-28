@@ -44,6 +44,11 @@
       model.value = lock.model || '';
       name.oninput = () => {lock.name = name.value; update()};
       model.onchange = () => {lock.model = model.value; update()};
+      const tag = row.querySelector('.tag'), history = row.querySelector('.history');
+      tag.value = lock.tag || '';
+      tag.oninput = () => {lock.tag = tag.value;update()};
+      history.checked = !!lock.history;
+      history.onchange = () => {lock.history = history.checked;update()};
       row.querySelector('button').onclick = () => {resetScan();locks.splice(index,1);$('notice').textContent='';render()};
       $('locks').append(row);
     });

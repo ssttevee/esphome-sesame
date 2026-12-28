@@ -36,8 +36,16 @@ packages:
     const indent = multi ? '          ' : '  ';
     for (const line of [`sesame_name: ${quote(name)}`,`sesame_model: ${model}`,`sesame_mac: !secret ${key}_mac`,`sesame_secret: !secret ${key}_secret`])
       device += indent + line + '\n';
+    const tag = entry.tag?.trim();
+    if (tag) {
+      if (new TextEncoder().encode(tag).length > 29 || /[\x00-\x1f\x7f$]/.test(tag))
+        throw Error('Use a command tag of at most 29 UTF-8 bytes, without $ or control characters.');
+      device += `${indent}sesame_history_tag: ${quote(tag)}\n`;
+    }
+    if (multi && entry.history) device += `      - path: packages/history.yaml\n        vars:\n          sesame_id: ${quoteId(id)}\n          sesame_name: ${quote(name)}\n`;
   }
   if (!multi) device += '\npackages:\n  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}\n';
+  if (!multi && locks[0].history) device += '  history: github://ssttevee/esphome-sesame/packages/history.yaml@${sesame_version}\n';
   return {secrets,device};
 }
 function quoteId(id) {
