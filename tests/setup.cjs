@@ -1,0 +1,31 @@
+// node --test tests/setup.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {generate} = require('../docs/config.js');
+const a = {name:'Front Door', model:'sesame_5_us', mac:'CA:FE:BA:BE:01:02', secret:'01'.repeat(16)};
+const b = {...a, name:'Front Bottom', mac:'CA:FE:BA:BE:01:03', secret:'02'.repeat(16), model:'sesame_5_pro'};
+test('one lock, separate secrets and one version pin', () => {
+  const {device,secrets} = generate([a], 'v1.2.3');
+  assert.match(device,/sesame.yaml@\$\{sesame_version\}/);
+  assert.ok(secrets.includes(a.secret) && secrets.includes(a.mac));
+  assert.ok(!device.includes(a.secret) && !device.includes(a.mac));
+  assert.ok(device.includes('sesame_version: "v1.2.3"'));
+});
+test('multi format with one or more locks and stable identifiers', () => {
+  const first = generate([a], '', true);
+  const both = generate([a,b]);
+  assert.ok(both.secrets.startsWith(first.secrets));
+  assert.equal(both.device.match(/base.yaml/g).length,1);
+  assert.equal(both.device.match(/path: packages\/lock.yaml/g).length,2);
+  assert.ok(both.device.includes('sesame_id: front_bottom'));
+  assert.ok(both.device.includes('!secret sesame_front_bottom_secret'));
+  assert.ok(both.secrets.includes(`sesame_front_bottom_secret: "${b.secret}"`));
+  assert.ok(!both.device.includes(a.secret) && !both.device.includes(b.secret));
+});
+test('reject ambiguous assignments and unsafe substitutions', () => {
+  for (const bad of [a,{...b,name:'Front-Door'},{...b,model:'unknown'},{...b,name:'${unsafe}'},{...b,secret:'bad'}])
+    assert.throws(()=>generate([a,bad]));
+  assert.throws(()=>generate([a],'main'));
+  assert.throws(()=>generate([a],'v1\nlogger:'));
+  assert.doesNotThrow(()=>generate([{...a,name:'玄関'}],'v0.1.0-beta.1',true));
+});
