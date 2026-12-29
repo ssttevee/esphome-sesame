@@ -126,12 +126,17 @@ def _expand_operation_details(config):
 CONFIG_SCHEMA = cv.All(_lock_id, _expand_operation_details, CONFIG_SCHEMA, _validate_model)
 
 
+def _client_config(full, client_id):
+    # get_declaring_config wasn't available throughout ESPHome 2026.
+    return full.get_config_for_path(full.get_path_for_id(client_id)[:-1])
+
+
 def _validate_assignment(config):
     version = fv.full_config.get().data.setdefault('sesame_core_version', config['core_version'])
     if version != config['core_version']:
         raise cv.Invalid('All Sesame locks on a node must use the same core_version')
     client_id = config[ble_client.CONF_BLE_CLIENT_ID]
-    mac = str(fv.get_declaring_config(client_id)[CONF_MAC_ADDRESS])
+    mac = str(_client_config(fv.full_config.get(), client_id)[CONF_MAC_ADDRESS])
     assigned = fv.full_config.get().data.setdefault('sesame', {})
     if mac in assigned:
         previous = assigned[mac]
@@ -178,7 +183,7 @@ async def to_code(config):
     var = await lock.new_lock(config['lock'])
     await cg.register_component(var, config)
     await ble_client.register_ble_node(var, config)
-    client = fv.get_declaring_config(config[ble_client.CONF_BLE_CLIENT_ID], CORE.config)
+    client = _client_config(CORE.config, config[ble_client.CONF_BLE_CLIENT_ID])
     if client[ble_client.CONF_AUTO_CONNECT]:
         cg.add(var.set_reconnect_backoff(True))
     cg.add(var.set_secret(getattr(SesameModel, model), config['secret']))

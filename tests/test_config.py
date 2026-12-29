@@ -36,7 +36,15 @@ class ConfigTest(unittest.TestCase):
                     return (here / '.esphome/build/sesame-bt-proxy-poe/src/main.cpp').read_text()
                 return result.stdout
 
-    example = (ROOT / 'sesame-bt-proxy.yaml').read_text()
+    # Exercise the component independently of the proxy's board and OTA requirements.
+    proxy = (ROOT / 'sesame-bt-proxy.yaml').read_text()
+    example = '''esphome:
+  name: sesame-bt-proxy-poe
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+''' + proxy[proxy.index('esp32_ble_tracker:'):]
 
     second_lock = '''
   - ble_client_id: back_door_ble
@@ -80,7 +88,17 @@ external_components:''')
         self.validate(config, error="Too many candidates found for 'ble_client_id'")
 
     def test_full_node(self):
-        self.validate(self.example)
+        from esphome.const import __version__
+        try:
+            from esphome.core import Version
+        except ImportError:
+            from esphome.config_validation import Version
+        minimum = next((line.split(':')[1].strip() for line in self.proxy.splitlines()
+                        if line.strip().startswith('min_version:')), '0.0.0')
+        if Version.parse(__version__) < Version.parse(minimum):
+            self.validate(self.proxy, error='Please update to at least ' + minimum)
+        else:
+            self.validate(self.proxy)
 
     def test_backoff_respects_manual_clients(self):
         manual = self.example.replace('    mac_address:', '    auto_connect: false\n    mac_address:')
