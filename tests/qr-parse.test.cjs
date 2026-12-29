@@ -42,6 +42,12 @@ test('keep literal equals in a nickname', async () => {
 });
 const secret = 'fbff'.repeat(8);
 const uuid = '00112233-4455-6677-8899-aabbccddeeff';
+test('manual UUIDs use the same address as address.py without a lock key', async () => {
+  assert.equal(typeof window.SesameQR.address, 'function');
+  assert.equal(await window.SesameQR.address(uuid.toUpperCase()), oracle(uuid));
+  for (const invalid of [null, uuid + '0', uuid.replace('0','Z'), 'not-a-uuid'])
+    await assert.rejects(window.SesameQR.address(invalid), {message:'Enter a UUID in 8-4-4-4-12 format.'});
+});
 function payload(id, device = uuid) {
   return Buffer.concat([Buffer.of(id), Buffer.from(secret, 'hex'), Buffer.alloc(6),
     Buffer.from(device.replaceAll('-', ''), 'hex')]).toString('base64');

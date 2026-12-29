@@ -61,5 +61,10 @@
     return { mac: await address(id), secret: hex(data.slice(1, 17)), uuid, model, name: fields.get('n') || '' };
   }
 
-  window.SesameQR = { parse };
+  async function fromUUID(text) {
+    if (typeof text !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text.trim()))
+      throw new Error('Enter a UUID in 8-4-4-4-12 format.');
+    return address(Uint8Array.from(text.trim().replaceAll('-', '').match(/../g), pair => parseInt(pair, 16)));
+  }
+  window.SesameQR = { parse, address: fromUUID };
 })();
