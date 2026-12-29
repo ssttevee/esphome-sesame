@@ -26,12 +26,6 @@
 <path d="M176 14l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM53 103l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="#f68749"/></svg>
 <h1>Set up your locks</h1><p>Create ESPHome YAML or edit an existing device configuration.</p>
 </section>
-<details id="migrate"><summary>Import or migrate YAML</summary>
-<p>Paste your full ESPHome device configuration, including any old esphome-sesame3 settings. Leave <code>!secret</code> references in place. Don’t paste secrets.yaml.</p>
-<label>Device YAML<textarea id="yaml" rows="7" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="esphome:&#10;  name: my-device"></textarea></label>
-<button id="import" class="primary">Import YAML</button>
-<p id="importError" role="alert"></p>
-</details>
 <section id="loaded" hidden><h2></h2><p id="warnings"></p><p id="empty">Add a lock below to update this device.</p></section>
 <div id="locks"></div>
 <template id="row"><article><div class="line"><code></code><button class="remove">Remove</button></div><div class="fields"><label>Lock name<input class="name" maxlength="48" autocomplete="off" spellcheck="false"></label><label>Model<select><option value="">Choose model</option></select></label></div>
@@ -46,6 +40,12 @@
 <label>Bluetooth MAC address or UUID<input id="address" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF or UUID"></label>
 <label>Secret key · 32 hex digits<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
 <button id="add" class="primary">Add lock</button>
+</details>
+<details id="migrate"><summary>Import or migrate YAML</summary>
+<p>Paste your full ESPHome device configuration, including any old esphome-sesame3 settings. Leave <code>!secret</code> references in place. Don’t paste secrets.yaml.</p>
+<label>Device YAML<textarea id="yaml" rows="7" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="esphome:&#10;  name: my-device"></textarea></label>
+<button id="import" class="primary">Import YAML</button>
+<p id="importError" role="alert"></p>
 </details>
 <p id="notice" role="status"></p>
 <details id="help"><summary>Where do I find the QR code?</summary><p>Open the lock in the Sesame app and display its Owner or Manager key. Scan from a second screen, or choose a screenshot from this phone. Crop to one complete code, including its white border.</p><p>Treat the image like a key. Delete screenshots and any backups when done. Never send them to a public QR reader.</p></details>
