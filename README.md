@@ -6,11 +6,11 @@ Control Sesame locks from Home Assistant using a Wi-Fi ESP32 near the lock. The 
 
 **[Scan your Sesame QR code →](https://ssttevee.github.io/esphome-sesame/)** Open the setup tool on your phone. Scan an Owner or Manager key from another screen, or choose a screenshot. Check the name and model, then scan another lock if needed. To prepare for a second lock later, select **Use multiple-lock format** now.
 
-In ESPHome Device Builder, paste the generated keys into **Secrets**. Select **Edit** on your ESP32 and paste the **Device YAML** there. Then [install the firmware](#installation). The scanner processes images in your browser. Treat the QR image and clipboard as keys; delete screenshots and clear the clipboard when finished.
+In ESPHome Device Builder, paste the generated keys into **Secrets**. Select **Edit** on your ESP32 and paste the **Device YAML** there. The scanner processes images in your browser. Treat the QR image and clipboard as keys; delete screenshots and clear the clipboard when finished.
 
 > **Before the first release:** Both the scanner and the examples use `RELEASE_TAG`. No [distribution tag](https://github.com/ssttevee/esphome-sesame/releases) is available yet. Once published, replace `RELEASE_TAG` with that tag. Don't use `main`, which lacks the prepared library.
 
-Use a Bluetooth-capable ESP32 running ESP-IDF. For a new board, select **New Device** in Device Builder and follow the Wi-Fi setup, or use the complete Wi-Fi example below. For an existing device, keep your board, Wi-Fi, API and OTA settings. Merge any existing `substitutions:` and `packages:` sections instead of repeating the headings.
+Use a Bluetooth-capable ESP32 running ESP-IDF. New to ESPHome? See the [official getting started guide](https://esphome.io/install/getting-started/) and the [complete Wi-Fi example](#complete-wi-fi-configuration-for-a-new-esp32-devkit) below. For an existing device, keep your board, Wi-Fi, API and OTA settings. Merge any existing `substitutions:` and `packages:` sections instead of repeating the headings.
 
 ### Prefer to enter the keys yourself?
 
@@ -127,13 +127,9 @@ packages:
   sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
 ```
 
-## Installation
+Select **Install** in Device Builder, then add the ESPHome device to Home Assistant if it isn't already connected.
 
-1. **Flash the ESP32.** Select **Install** in Device Builder. Use USB for a new board or install wirelessly on an existing ESPHome device with OTA enabled.
-2. **Connect to Home Assistant.** If the ESP32 isn't already connected, open **Settings → Devices & services** and configure the discovered ESPHome device. If it doesn't appear, select **Add integration → ESPHome** and enter the ESP32's IP address. If prompted, use the ESPHome API encryption key, not the lock secret.
-3. **Check each lock.** With the door open and another way in, turn each lock by hand and check that the matching entity follows. Then lock and unlock it from Home Assistant. Confirm the bolt moves before relying on automations.
-
-Each lock has its own controls, battery level, voltage, low-battery warning and connection status.
+> **Before enabling automations**, keep the door open and test each lock separately. Confirm that the matching Home Assistant control moves the correct bolt in both directions.
 
 ## Tested models
 
