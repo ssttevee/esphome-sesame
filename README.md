@@ -140,17 +140,58 @@ This integration should work with Sesame OS3 locks that use the standard lock pr
 
 ## Optional features
 
-Each packaged lock registers as a separate device connected through the ESP32. In Home Assistant, open that lock's device page and enable the diagnostic entities you want: **Link RSSI**, **Connection Uptime**, **Reconnect Count**, **Last Error**, **Position**, **Target**, **Motor Stopped** and **Clutch Failed**. Position and target are raw lock values, not calibrated angles. Motor activity alone doesn't establish the direction of travel.
+Each lock appears as a separate device in Home Assistant. You get lock controls, battery level, voltage, a low-battery warning and connection status by default.
 
-**Command tag:** Set `sesame_history_tag: Home Assistant` in the single-lock `substitutions:` or the individual lock's `vars:`. The default is `ESPHome` (maximum 29 UTF-8 bytes). This labels commands even if history reading is off.
+### Diagnostics
 
-**Operation history:** In the QR tool, expand **Operation history & command tag** for a lock and enable **Read operation history**. To enable it manually for one lock, add this entry under `packages:` after `sesame:`:
+The package includes these entities, but Home Assistant disables them by default. Open **Settings → Devices & services → ESPHome**, select the lock, expand its disabled entities and enable the ones you want. No firmware change is needed.
+
+| Entity | What it tells you |
+| --- | --- |
+| **Link RSSI** | Bluetooth signal strength between the ESP32 and the lock, sampled once a minute. A value closer to zero is stronger. This isn't Wi-Fi signal strength. |
+| **Connection Uptime** | Time since the ESP32 logged in to this lock. Resets on each login and is unknown while disconnected. |
+| **Reconnect Count** | Successful logins after the first since the ESP32 booted. Failed attempts don't count. |
+| **Last Error** | The last reason the integration ended a session. It can remain visible after recovery. Check **Connection** for the current status. |
+| **Position** and **Target** | The lock's reported position and intended destination, in raw units rather than degrees. |
+| **Motor Stopped** | Whether the motor has stopped. This alone doesn't tell you whether the bolt is locked. |
+| **Clutch Failed** | Whether the lock reports a clutch fault. If it does, check the mechanism before sending another command. |
+
+If a lock keeps dropping offline, start with **Reconnect Count** and **Link RSSI**. If the count climbs while the signal is weak, move the ESP32 closer and compare.
+
+### Command tag
+
+The ESP32 sends a label with each lock and unlock command. The default is `ESPHome`. Change it if you want to distinguish commands from this bridge in the lock's own records. This works even when operation details are off.
+
+In the [QR setup tool](https://ssttevee.github.io/esphome-sesame/), expand **Operation details & command tag** and edit **Label for commands from this ESP32**. Or add this line under `substitutions:` for [one lock](#one-lock) or under the lock's `vars:` for [multiple locks](#multiple-locks):
+
+```yaml
+  sesame_history_tag: "Home Assistant"
+```
+
+Use at most 29 UTF-8 bytes. The label identifies the bridge, not the person or automation that sent the command. Avoid personal information: tags can appear in Home Assistant history and verbose logs.
+
+### Operation details
+
+Home Assistant already records **when the lock changed state**. Enable operation details if you also want to know **how it was operated**. For example, the lock may report a manual turn, an automatic lock or a fingerprint unlock, depending on its firmware and accessories.
+
+| Entity | What it shows |
+| --- | --- |
+| **Last Operation** | The action or result, such as `unlock`, `locked` or `failed`. |
+| **Operation Source** | The reported method, such as `manual`, `auto-lock`, `BLE`, `fingerprint` or `NFC card`. |
+| **Operation Tag** | The label or identifier attached to the record, if present. A command from this bridge may show your [command tag](#command-tag). |
+| **Operation Time** | The approximate time recorded by the lock, which can differ from when Home Assistant received the update. |
+
+This option adds a Bluetooth read after the first status on each connection and after a change in reported lock state. It retrieves one record, not the full history. The record can lag behind the state change or describe a different event. Don't use it as proof of who opened the door.
+
+**QR setup:** Expand **Operation details & command tag** for the desired lock and select **Show operation details in Home Assistant**. Copy the updated device YAML and reinstall the firmware.
+
+**One lock:** To enable it manually, add `history` under your existing `packages:` alongside `sesame:`:
 
 ```yaml
   history: github://ssttevee/esphome-sesame/packages/history.yaml@${sesame_version}
 ```
 
-For multiple locks, append this entry under `files:` for each lock you want to monitor. Match its ID and name exactly:
+**Multiple locks:** Add this entry under `files:` after the corresponding `packages/lock.yaml` entry. Repeat only for the locks you want to monitor, matching each lock's ID and name exactly:
 
 ```yaml
       - path: packages/history.yaml
@@ -159,7 +200,7 @@ For multiple locks, append this entry under `files:` for each lock you want to m
           sesame_name: Front Door Top
 ```
 
-The integration requests one record after the first status and after a change in reported lock state. It shows the last retrieved operation, source, tag and approximate time, not a complete log or proof of who operated the lock. Tags may contain personal information and can appear in Home Assistant history and verbose logs.
+After editing the YAML, select **Install** in Device Builder. To turn off operation details later, remove the corresponding `history.yaml` entry and reinstall.
 
 ## Advanced configuration
 
