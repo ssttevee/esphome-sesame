@@ -1,6 +1,6 @@
 # Sesame locks for ESPHome
 
-Control Sesame locks from Home Assistant using a Wi-Fi ESP32 near the lock. The ESP32 talks to the lock over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
+Control Sesame locks from Home Assistant using a nearby Wi-Fi ESP32. Each lock appears as a separate device in Home Assistant with lock controls, battery level, voltage, a low-battery warning and connection status. The ESP32 talks to the locks over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
 
 ## TL;DR
 
@@ -139,8 +139,6 @@ This integration should work with Sesame OS3 locks that use the standard lock pr
 - **Tested in simulation only:** Sesame 5 (`sesame_5`) and Sesame 5 Pro (`sesame_5_pro`)
 
 ## Optional features
-
-Each lock appears as a separate device in Home Assistant. You get lock controls, battery level, voltage, a low-battery warning and connection status by default.
 
 ### Diagnostics
 
