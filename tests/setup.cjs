@@ -39,6 +39,18 @@ test('optional features and command labels follow each lock', () => {
   }
   assert.equal(multi.match(/sesame_id: front_door/g).length,1);
 });
+test('retain imported ids and references, emit only new secret values', () => {
+  const old = {...a,id:'Top',mac:'!secret Old_mac',secret:'!secret Old_key'};
+  const {device,secrets} = generate([old,b]);
+  assert.match(device,/sesame_id: Top\n/);
+  assert.match(device,/sesame_mac: !secret Old_mac/);
+  assert.match(device,/sesame_secret: !secret Old_key/);
+  assert.equal(secrets,generate([b],'',true).secrets);
+  assert.equal(generate([old]).secrets,'');
+  assert.throws(()=>generate([{...old,id:'bad\nkey:'},b]));
+  assert.throws(()=>generate([{...old,secret:'!secret key\nfoo: 1'}]));
+  assert.throws(()=>generate([{...old,secret:'!secret sesame_front_bottom_secret'},b]));
+});
 test('reject ambiguous assignments and unsafe substitutions', () => {
   for (const bad of [a,{...b,name:'Front-Door'},{...b,model:'unknown'},{...b,name:'${unsafe}'},{...b,secret:'bad'}])
     assert.throws(()=>generate([a,bad]));
