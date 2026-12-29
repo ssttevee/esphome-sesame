@@ -165,6 +165,24 @@ packages:
         for name in CORE:
             self.assertEqual((self.generated / name).read_bytes(), (self.src / name).read_bytes())
 
+    def test_new_lock_from_override(self):
+        # A disposable annotated tag with a model not present in the bundle.
+        self.upstream = self.base / 'future'
+        subprocess.run(['git', 'clone', '-q', '--no-local', str(ROOT / 'vendor/core'), self.upstream], check=True)
+        header = self.upstream / 'lib/libsesame3bt-core/include/Sesame.h'
+        header.write_text(header.read_text().replace('sesame_5 = 5,', 'sesame_5 = 5,\n\t\tsesame_99 = 99,'))
+        for args in (['commit', '-qam', 'fixture'], ['tag', '-a', 'v99.0.0', '-m', 'fixture']):
+            subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', *args],
+                           cwd=self.upstream, check=True)
+        snippet = '  sesame_core_version: v99.0.0\n' + self.two_locks.replace('sesame_5_us', 'sesame_99')
+        main = self.check_git_package(snippet, ['Top', 'Bottom'])
+        self.assertIn('model_t::sesame_99,', main)
+        self.assertIn('sesame_99 = 99', (self.generated / 'upstream_Sesame.h').read_text())
+        self.assertNotIn('sesame_99', (self.output / COMPONENT / 'upstream_Sesame.h').read_text())
+        yaml = self.node / 'node.yaml'
+        yaml.write_text(yaml.read_text().replace('sesame_99', 'sesame_98'))
+        self.regenerate(error='does not declare sesame_98')
+
     def test_git_multiple_locks(self):
         main = self.check_git_package(self.two_locks, ['Top', 'Bottom'])
         self.assertFalse('->set_last_operation(' in main)
@@ -233,7 +251,8 @@ packages:
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
                    GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{origin.as_uri()}.insteadOf',
                    GIT_CONFIG_VALUE_0='https://github.com/ssttevee/esphome-sesame.git')
-        env.update(GIT_CONFIG_COUNT='2', GIT_CONFIG_KEY_1=f'url.{(ROOT / "vendor/core").as_uri()}.insteadOf',
+        upstream = getattr(self, 'upstream', ROOT / 'vendor/core')
+        env.update(GIT_CONFIG_COUNT='2', GIT_CONFIG_KEY_1=f'url.{upstream.as_uri()}.insteadOf',
                    GIT_CONFIG_VALUE_1='https://github.com/homy-newfs8/libsesame3bt-core.git')
         for args in (['init', '-b', 'fixture'], ['add', '.'],
                      ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture']):
