@@ -20,6 +20,6 @@ python prepare_core.py --check
 python -m unittest tests.test_update tests.test_core.PrepareTest
 ```
 
-`--apply` repeats preview validation, checks out the exact commit detached and replaces `core.lock.json`. It does not stage, commit or write generated component files. Missing inputs, license changes, unmapped includes or patch conflicts stop before checkout. Rebase the named patch manually and retry preview; review mapping or license changes separately. If interrupted between checkout and lock replacement, inspect `git status` and `git -C vendor/core rev-parse HEAD` before restoring the original pin.
+`--apply` repeats preview validation, checks out the exact commit detached and replaces `core.lock.json`. It does not stage, commit or write generated component files. Missing inputs, unmapped includes or patch conflicts stop before checkout. The build copies the upstream license verbatim; review changes to it manually. If interrupted between checkout and lock replacement, inspect `git status` and `git -C vendor/core rev-parse HEAD` before restoring the original pin.
 
 Review generated code, update the README dependency link, and run the project's full validation before release. Stage `vendor/core` and `core.lock.json` together with any reviewed patch and documentation changes. Do not stage generated files. The updater tests exercise changes and conflicts in disposable local clones only.

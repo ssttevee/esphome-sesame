@@ -66,7 +66,7 @@ class PrepareTest(unittest.TestCase):
             (self.output / 'src' / path).parent.mkdir(parents=True, exist_ok=True)
             (self.output / 'src' / path).write_bytes(content)
         written = prepare_core.prepare(self.output / 'out', self.output / 'src')
-        self.assertEqual(len(written), len(prepare_core.LOCK['files']))
+        self.assertEqual(len(written), len(prepare_core.LOCK['files']) + 1)
         self.assertEqual(prepare_core.stale(self.output / 'out'), [])
         self.assertEqual(prepare_core.prepare(self.output / 'out', '/nonexistent'), [])
         (self.output / 'out' / written[0]).write_text('edited')
@@ -81,8 +81,8 @@ class PrepareTest(unittest.TestCase):
         name = 'LICENSE.libsesame3bt-core'
         self.assertFalse((COMPONENT / name).exists())
         self.assertEqual(prepare_core.pinned(self.sources)[name], self.sources['LICENSE.txt'])
-        with self.assertRaisesRegex(prepare_core.PrepareError, 'license'):
-            prepare_core.pinned(self.sources | {'LICENSE.txt': b'changed'})
+        updated = self.sources['LICENSE.txt'] + b'\n'
+        self.assertEqual(prepare_core.pinned(self.sources | {'LICENSE.txt': updated})[name], updated)
 
     def test_no_legacy_crypto(self):
         for path in list(prepare_core.OUTPUT.glob('upstream_*')) + list(COMPONENT.glob('psa_crypt.*')):
