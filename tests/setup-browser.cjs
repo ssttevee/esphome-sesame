@@ -39,7 +39,8 @@ function share(n) {
  assert.match(await $('#device').textContent(), /sesame_model: sesame_5_pro/);
  await load(share(1));await page.getByText(/already listed/).waitFor();
  await $('#locks summary').click();await $('.tag').fill('Home Assistant');
- for(const key of ['diagnostics','mechanical_details','operation_details']) await $(`[data-option="${key}"]`).check();
+ assert.equal(await $('#locks input[type=checkbox]').count(),1);
+ await $('[data-option="operation_details"]').check();
  assert.match(await $('#device').textContent(),/sesame_command_tag: "Home Assistant"/);
  await load(share(2));await $('#locks .name').nth(1).waitFor();
  assert.equal((await $('#device').textContent()).match(/sesame_operation_details: true/g).length,1);

@@ -32,8 +32,8 @@ test('optional features and command labels follow each lock', () => {
   const multi = generate([item,b]).device;
   for (const yaml of [single,multi]) {
     assert.doesNotMatch(yaml,/history.yaml/);
-    for (const key of ['diagnostics','mechanical_details','operation_details'])
-      assert.equal(yaml.split(`sesame_${key}: true`).length,2);
+    assert.doesNotMatch(yaml,/sesame_(diagnostics|mechanical_details):/);
+    assert.equal(yaml.split('sesame_operation_details: true').length,2);
   }
   assert.equal(multi.match(/sesame_id: front_door/g).length,1);
 });

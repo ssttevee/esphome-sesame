@@ -24,8 +24,6 @@
 <div id="locks"></div>
 <template id="row"><article><div class="line"><code></code><button class="remove">Remove</button></div><div class="fields"><label>Lock name<input class="name" maxlength="48" autocomplete="off" spellcheck="false"></label><label>Model<select><option value="">Choose model</option></select></label></div>
 <details><summary>Optional features</summary>
-<label class="check"><input type="checkbox" data-option="diagnostics">Connection diagnostics</label>
-<label class="check"><input type="checkbox" data-option="mechanical_details">Mechanical details</label>
 <label class="check"><input type="checkbox" data-option="operation_details">Operation details</label>
 <p>To show operation details, the ESP32 reads one record from the lock over Bluetooth. Its tag may contain personal information.</p>
 <label>Label for commands from this ESP32<input class="tag" placeholder="ESPHome" maxlength="29" autocomplete="off"></label>

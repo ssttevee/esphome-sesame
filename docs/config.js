@@ -44,8 +44,7 @@ packages:
         throw Error('Use a command tag of at most 29 UTF-8 bytes, without $ or control characters.');
       device += `${indent}sesame_command_tag: ${quote(tag)}\n`;
     }
-    for (const key of ['diagnostics','mechanical_details','operation_details'])
-      if (entry[key]) device += `${indent}sesame_${key}: true\n`;
+    if (entry.operation_details) device += `${indent}sesame_operation_details: true\n`;
   }
   if (!multi) device += '\npackages:\n  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}\n';
   return {secrets,device};
