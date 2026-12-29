@@ -190,6 +190,16 @@ void SesameLock::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t g
   }
 }
 
+// ESPHome 2026.8+ tracks pending registrations. Earlier BLE clients use Bluedroid
+// directly and rely on node_state to retain services until REG_FOR_NOTIFY.
+static esp_err_t register_notifications(auto *client, uint16_t handle) {
+  if constexpr (requires { client->register_for_notify(handle); }) {
+    return client->register_for_notify(handle);
+  } else {
+    return esp_ble_gattc_register_for_notify(client->get_gattc_if(), client->get_remote_bda(), handle);
+  }
+}
+
 void SesameLock::subscribe_() {
   const auto service = espbt::ESPBTUUID::from_uint16(0xFD81);
   auto *tx = this->parent()->get_characteristic(service, espbt::ESPBTUUID::from_raw(Sesame::TxUUID));
@@ -205,8 +215,8 @@ void SesameLock::subscribe_() {
   this->cccd_handle_ = cccd->handle;
   this->phase_started_ = millis();
   this->linked_ = true;
-  // Holds the service release until the registration completes, then BLEClientBase writes the CCCD.
-  if (this->parent()->register_for_notify(this->rx_handle_) != ESP_OK)
+  // BLEClientBase writes the CCCD on both paths.
+  if (register_notifications(this->parent(), this->rx_handle_) != ESP_OK)
     this->fail_("notification registration failed");
 }
 
