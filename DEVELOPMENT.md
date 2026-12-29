@@ -34,9 +34,11 @@ Run `python tools/check_upstream.py` to compare the pinned tag to the remote. Sc
 
 Tag the tested source commit directly. Review public examples for credentials before publishing. Draft notes with `git log --reverse --format='- %s (%h)' PREVIOUS_TAG..HEAD`. For the first release omit `PREVIOUS_TAG..`. Distinguish compiled targets from physical tests.
 
-## QR setup tool
+## Setup and migration tool
 
-GitHub Pages serves `docs/` directly, without a build step. Keep everything under that directory public and free of credentials. The page uses bundled jsQR 1.4.0 (Apache 2.0) and browser Web Crypto. See [QR format notes](tools/QR.md) for supported shares. Do not add analytics, third-party scripts or network lookups to the scanner.
+GitHub Pages serves `docs/` directly, without a build step. Keep everything under that directory public and free of credentials. The page uses bundled jsQR 1.4.0 (Apache 2.0), yaml 2.9.1 (ISC) and browser Web Crypto. See [QR format notes](tools/QR.md) for supported shares. Don't send configuration, images or keys over the network or save them in browser storage. Use synthetic examples for testing.
+
+To rebuild the YAML parser, install `yaml@2.9.1` and `esbuild@0.28.2` in a temporary npm project. Run `node_modules/.bin/esbuild node_modules/yaml/browser/index.js --bundle --minify --global-name=SesameYAML --outfile=yaml.js` there. Copy `yaml.js` and `node_modules/yaml/LICENSE` to `docs/vendor/` as `yaml.js` and `yaml.LICENSE`.
 
 Run `node --test tests/qr-parse.test.cjs tests/setup.cjs`, then `node tests/setup-browser.cjs` with Playwright Chromium and `qrcode` installed. The browser test uses a synthetic camera stream and a PNG, not a physical phone. Check the generated YAML against the source repository through ESPHome's Git loader before publishing.
 
