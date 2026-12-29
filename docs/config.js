@@ -8,12 +8,14 @@ function generate(locks, version = '', multiple = false) {
     throw Error('Use a release tag such as v1.2.3, or leave it blank for main.');
   const multi = multiple || locks.length > 1;
   const ids = new Set(), addresses = new Set();
-  let device = `substitutions:\n  sesame_version: ${quote(version || 'main')}\n`;
+  const ref = version || 'main';
+  // Early 2026 builders resolve Git refs before substitutions.
+  let device = `substitutions:\n  sesame_version: ${multi ? '&sesame_version ' : ''}${quote(ref)}\n`;
   if (multi) device += `
 packages:
   sesame:
     url: https://github.com/ssttevee/esphome-sesame.git
-    ref: \${sesame_version}
+    ref: *sesame_version
     files:
       - packages/base.yaml
 `;
@@ -46,7 +48,7 @@ packages:
     }
     if (entry.operation_details) device += `${indent}sesame_operation_details: true\n`;
   }
-  if (!multi) device += '\npackages:\n  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}\n';
+  if (!multi) device += `\npackages:\n  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${ref}\n`;
   return {secrets,device};
 }
 function quoteId(id) {

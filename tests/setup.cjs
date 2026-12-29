@@ -6,7 +6,7 @@ const a = {name:'Front Door', model:'sesame_5_us', mac:'CA:FE:BA:BE:01:02', secr
 const b = {...a, name:'Front Bottom', mac:'CA:FE:BA:BE:01:03', secret:'02'.repeat(16), model:'sesame_5_pro'};
 test('one lock, separate secrets and one version pin', () => {
   const {device,secrets} = generate([a], 'v1.2.3');
-  assert.match(device,/sesame.yaml@\$\{sesame_version\}/);
+  assert.match(device,/sesame.yaml@v1\.2\.3/);
   assert.ok(secrets.includes(a.secret) && secrets.includes(a.mac));
   assert.ok(!device.includes(a.secret) && !device.includes(a.mac));
   assert.ok(device.includes('sesame_version: "v1.2.3"'));
@@ -14,6 +14,8 @@ test('one lock, separate secrets and one version pin', () => {
 test('multi format with one or more locks and stable identifiers', () => {
   const first = generate([a], '', true);
   const both = generate([a,b]);
+  assert.match(both.device,/sesame_version: &sesame_version "main"/);
+  assert.match(both.device,/ref: \*sesame_version/);
   assert.ok(both.secrets.startsWith(first.secrets));
   assert.equal(both.device.match(/base.yaml/g).length,1);
   assert.equal(both.device.match(/path: packages\/lock.yaml/g).length,2);
