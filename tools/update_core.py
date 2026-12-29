@@ -1,6 +1,5 @@
 """Preview or apply an offline libsesame3bt-core update."""
 import argparse
-from copy import deepcopy
 import difflib
 import json
 from pathlib import Path
@@ -20,16 +19,7 @@ def candidate(ref):
         ref = 'refs/tags/' + ref
         core.git(core.SOURCE, 'check-ref-format', ref)
     revision = core.git(core.SOURCE, 'rev-parse', '--verify', ref + '^{commit}').decode().strip()
-    sources = core.archive_at(revision)
-    if sources['LICENSE.txt'] != (core.OUTPUT / 'LICENSE.libsesame3bt-core').read_bytes():
-        raise core.PrepareError('Upstream license changed; review manually')
-    lock = deepcopy(core.LOCK)
-    lock.update(revision=revision, version=json.loads(sources['library.json'])['version'])
-    for path, entry in lock['files'].items():
-        entry['sha256'] = core.sha256(sources[path])
-    generated = core.generate(sources, lock=lock)
-    for entry in lock['files'].values():
-        entry['output_sha256'] = core.sha256(generated[entry['output']])
+    lock, _ = core.adapt(revision)
     return lock
 
 
