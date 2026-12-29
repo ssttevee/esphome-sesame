@@ -38,10 +38,11 @@ function share(n) {
  const load=async name=>$('#file').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:await qr.toBuffer(name)});
  assert.match(await $('#device').textContent(), /sesame_model: sesame_5_pro/);
  await load(share(1));await page.getByText(/already listed/).waitFor();
- await $('#locks summary').click();await $('.history').check();await $('.tag').fill('Home Assistant');
- assert.match(await $('#device').textContent(),/history: github:/);
+ await $('#locks summary').click();await $('.tag').fill('Home Assistant');
+ for(const key of ['diagnostics','mechanical_details','operation_details']) await $(`[data-option="${key}"]`).check();
+ assert.match(await $('#device').textContent(),/sesame_command_tag: "Home Assistant"/);
  await load(share(2));await $('#locks .name').nth(1).waitFor();
- assert.equal((await $('#device').textContent()).match(/path: packages\/history.yaml/g).length,1);
+ assert.equal((await $('#device').textContent()).match(/sesame_operation_details: true/g).length,1);
  await $('#version').fill('v1.2.3');
  assert.equal((await $('#device').textContent()).match(/path: packages\/lock.yaml/g).length,2);
  assert.ok(!(await $('body').innerText()).includes('01'.repeat(16)));

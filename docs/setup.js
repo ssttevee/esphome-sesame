@@ -44,11 +44,14 @@
       model.value = lock.model || '';
       name.oninput = () => {lock.name = name.value; update()};
       model.onchange = () => {lock.model = model.value; update()};
-      const tag = row.querySelector('.tag'), history = row.querySelector('.history');
+      const tag = row.querySelector('.tag');
       tag.value = lock.tag || '';
       tag.oninput = () => {lock.tag = tag.value;update()};
-      history.checked = !!lock.history;
-      history.onchange = () => {lock.history = history.checked;update()};
+      for (const input of row.querySelectorAll('[data-option]')) {
+        const key = input.dataset.option;
+        input.checked = !!lock[key];
+        input.onchange = () => {lock[key] = input.checked; update()};
+      }
       row.querySelector('button').onclick = () => {resetScan();locks.splice(index,1);$('notice').textContent='';render()};
       $('locks').append(row);
     });

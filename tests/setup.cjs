@@ -22,16 +22,20 @@ test('multi format with one or more locks and stable identifiers', () => {
   assert.ok(both.secrets.includes(`sesame_front_bottom_secret: "${b.secret}"`));
   assert.ok(!both.device.includes(a.secret) && !both.device.includes(b.secret));
 });
-test('optional history and command labels follow each lock', () => {
-  const item = {...a,history:true,tag:'Home Assistant'};
+test('optional features and command labels follow each lock', () => {
+  const item = {...a,diagnostics:true,mechanical_details:true,operation_details:true,tag:'Home Assistant'};
   const single = generate([item]).device;
-  assert.match(single,/history: github:.*history.yaml@/);
-  assert.match(single,/sesame_history_tag: "Home Assistant"/);
+  assert.match(single,/sesame_command_tag: "Home Assistant"/);
+  assert.doesNotMatch(generate([a]).device,/sesame_(diagnostics|mechanical_details|operation_details|command_tag):/);
   assert.throws(()=>generate([{...a,tag:'界'.repeat(10)}]));
   assert.throws(()=>generate([{...a,tag:'${unsafe}'}]));
   const multi = generate([item,b]).device;
-  assert.equal(multi.match(/path: packages\/history.yaml/g).length,1);
-  assert.equal(multi.match(/sesame_id: front_door/g).length,2);
+  for (const yaml of [single,multi]) {
+    assert.doesNotMatch(yaml,/history.yaml/);
+    for (const key of ['diagnostics','mechanical_details','operation_details'])
+      assert.equal(yaml.split(`sesame_${key}: true`).length,2);
+  }
+  assert.equal(multi.match(/sesame_id: front_door/g).length,1);
 });
 test('reject ambiguous assignments and unsafe substitutions', () => {
   for (const bad of [a,{...b,name:'Front-Door'},{...b,model:'unknown'},{...b,name:'${unsafe}'},{...b,secret:'bad'}])
