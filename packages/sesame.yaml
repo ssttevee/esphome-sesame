@@ -3,8 +3,6 @@ substitutions:
   sesame_name: Sesame Lock
   sesame_model: sesame_5_us
   sesame_command_tag: ESPHome
-  sesame_diagnostics: false
-  sesame_mechanical_details: false
   sesame_operation_details: false
 
 packages:
@@ -14,6 +12,4 @@ packages:
     vars:
       sesame_id: sesame
       sesame_command_tag: ${sesame_command_tag}
-      sesame_diagnostics: ${sesame_diagnostics}
-      sesame_mechanical_details: ${sesame_mechanical_details}
       sesame_operation_details: ${sesame_operation_details}

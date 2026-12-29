@@ -120,10 +120,7 @@ packages:
         self.assertIn('Sesame Lock Last Operation', main)
 
     def test_per_lock_features(self):
-        snippet = self.two.replace('sesame_id: top', 'sesame_id: top\n          sesame_diagnostics: true')
-        main = self.start(snippet + '''          sesame_operation_details: true
-          sesame_mechanical_details: true
-''')
+        main = self.start(self.two + '          sesame_operation_details: true\n')
         self.assertEqual(main.count('->set_secret('), 2)
         for prefix, addr, model, key, tag in [('top','34','sesame_5_pro','01','Upstairs'),
                                                ('bottom','35','sesame_5_us','02','ESPHome')]:
@@ -134,16 +131,15 @@ packages:
             self.assertIn(f'{prefix}_lock->set_secret(libsesame3bt::Sesame::model_t::{model}, "{key*16}"', main)
             for name in ('lock','battery_pct','battery_voltage','battery_critical','connection_sensor'):
                 self.assertIn(f'{prefix}_{name}->set_device_({prefix}_device)', main)
-        self.assertIn('top_ble_client->register_ble_node(top_rssi)', main)
-        self.assertIn('top_rssi->set_device_(top_device)', main)
-        self.assertNotIn('bottom_rssi', main)
-        for prefix, keys in [('top', ('connection_uptime','reconnect_count','last_error')),
-                             ('bottom', ('last_operation','operation_tag','operation_source','operation_time',
-                                         'position','target','motor_stopped','clutch_failed'))]:
-            for key in keys:
-                self.assertEqual(main.count(f'->set_{key}('), 1)
+            self.assertIn(f'{prefix}_ble_client->register_ble_node({prefix}_rssi)', main)
+            self.assertIn(f'{prefix}_rssi->set_device_({prefix}_device)', main)
+            for key in ('connection_uptime','reconnect_count','last_error','position','target','motor_stopped','clutch_failed'):
                 self.assertIn(f'{prefix}_lock->set_{key}({prefix}_{key})', main)
                 self.assertIn(f'{prefix}_{key}->set_device_({prefix}_device)', main)
+        for key in ('last_operation','operation_tag','operation_source','operation_time'):
+            self.assertEqual(main.count(f'->set_{key}('), 1)
+            self.assertIn(f'bottom_lock->set_{key}(bottom_{key})', main)
+            self.assertIn(f'bottom_{key}->set_device_(bottom_device)', main)
         self.check_pin()
 
     def test_override_and_rollback(self):

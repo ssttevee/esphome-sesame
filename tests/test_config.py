@@ -112,13 +112,11 @@ packages:
         self.assertTrue('sesame_lock->set_history_tag("ESPHome")' in cpp)
         self.assertFalse('->set_operation_' in cpp or '->set_last_operation(' in cpp)
         text = self.validate(cfg)
-        self.assertNotIn('sesame_rssi', cpp)
-        self.assertNotIn('->set_position(', cpp)
-        self.assertNotIn('->set_last_error(', cpp)
-        self.assertEqual(text.count('entity_category: diagnostic'), 4)
-        enabled = cfg.replace('  sesame_mac:', '''  sesame_diagnostics: true
-  sesame_mechanical_details: true
-  sesame_operation_details: true
+        self.assertIn('sesame_ble_client->register_ble_node(sesame_rssi)', cpp)
+        self.assertIn('sesame_lock->set_clutch_failed(sesame_clutch_failed)', cpp)
+        self.assertEqual(text.count('disabled_by_default: true'), 7)
+        self.assertRegex(text, r'(?s)clutch_failed:\s+id: sesame_clutch_failed\s+[^:]+: [^\n]+\s+name: Sesame Lock Clutch Failed\s+disabled_by_default: false')
+        enabled = cfg.replace('  sesame_mac:', '''  sesame_operation_details: true
   sesame_command_tag: Bridge
   sesame_mac:''')
         cpp = self.validate(enabled, generate=True)
