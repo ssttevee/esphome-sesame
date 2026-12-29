@@ -13,13 +13,13 @@ Read [DEVELOPMENT.md](DEVELOPMENT.md) for the build, test and release commands a
 - Follow the developer guide's build order: native firmware before host tests. Serialize first-time toolchain installs or isolate `ESPHOME_ESP_IDF_PREFIX`. Report code generation, compilation, simulation, hardware checks and remote CI separately.
 - Check mixed-model code generation, the single-lock US default and per-lock overrides. Reject duplicate resolved BLE clients and normalized MAC addresses. Test missing or late discovery events and count disconnect followed by close as one failure.
 - Publish confirmed state only. Test command reversal while confirmation is pending, even if the new target matches the last report. Repeated commands must not extend the deadline. Never replay commands after reconnect.
-- Review public examples for secrets before updating their hashes in `release.py`. Test the prepared distribution through ESPHome's Git loader, not just the working tree. Compare candidate commit IDs from two clean checkouts before release.
+- Review public examples for secrets. Test the source commit through ESPHome's Git loader without initialized submodules or generated files. Verify pinned input and output hashes and offline reuse. Tag that same tested commit for releases.
 
 ## README and packages
 
-- Keep the independent integration note in the first paragraph. Document GitHub packages only. Lead with one-lock shorthand and a multi-lock `files`/`vars` example (`base.yaml` once, `lock.yaml` per lock, one shared `sesame_version`). Verify published tags contain prepared sources. Until then, label `RELEASE_TAG` as unavailable; don't recommend `main`.
+- Keep the independent integration note in the first paragraph. Document GitHub packages only. Lead with one-lock shorthand and a multi-lock `files`/`vars` example (`base.yaml` once, `lock.yaml` per lock, one shared `sesame_version`). Keep the QR generator and examples aligned on `main` or an explicitly selected tag.
 - Separate Secrets from device YAML. Preserve existing network, board, API and OTA settings. Show the complete Wi-Fi `esp32dev` / ESP-IDF example inline under a descriptive heading. Distinguish hardware tests from simulations and link upstream for OS3 compatibility. Keep bench-specific boards and pinouts out of the quick start.
-- Test the actual README YAML with dummy credentials. For unpublished packages, redirect Git with `insteadOf` in a disposable consumer, never globally. Check entity names, distinct lock assignments and links in both source and distribution.
+- Test the actual README YAML with dummy credentials. For unpublished packages, redirect Git with `insteadOf` in a disposable consumer, never globally. Check entity names, distinct lock assignments and links.
 
 ## Hardware safety
 

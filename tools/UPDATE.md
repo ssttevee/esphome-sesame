@@ -1,6 +1,6 @@
 # Updating libsesame3bt-core (maintainers only)
 
-Run from the source repository, not an ESPHome installation or distribution checkout. Start with a clean lock and submodule at the committed pin. The updater uses local Git objects only. Fetch and verify a new release separately if necessary; review its source, license and compatibility before trusting the new hashes.
+Run from the source repository, not an ESPHome installation. Start with a clean lock and submodule at the committed pin. The updater uses local Git objects only. Fetch and verify a new release separately if necessary; review its source, license and compatibility before trusting the new hashes.
 
 ```sh
 git submodule update --init vendor/core

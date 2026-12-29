@@ -8,7 +8,7 @@ Control Sesame locks from Home Assistant using a nearby Wi-Fi ESP32. Each lock a
 
 In ESPHome Device Builder, paste the generated keys into **Secrets**. Select **Edit** on your ESP32 and paste the **Device YAML** there. The scanner processes images in your browser. Treat the QR image and clipboard as keys; delete screenshots and clear the clipboard when finished.
 
-> **Before the first release:** Both the scanner and the examples use `RELEASE_TAG`. No [distribution tag](https://github.com/ssttevee/esphome-sesame/releases) is available yet. Once published, replace `RELEASE_TAG` with that tag. Don't use `main`, which lacks the prepared library.
+The scanner and examples use `sesame_version: main`, so future builds can pick up integration changes. To stay on a specific version, use a [release tag](https://github.com/ssttevee/esphome-sesame/tags) when available. Device Builder downloads the pinned core on the first build and caches it. No manual download or patching is needed.
 
 Use a Bluetooth-capable ESP32 running ESP-IDF. New to ESPHome? See the [official getting started guide](https://esphome.io/install/getting-started/) and the [complete Wi-Fi example](#complete-wi-fi-configuration-for-a-new-esp32-devkit) below. For an existing device, keep your board, Wi-Fi, API and OTA settings. Merge any existing `substitutions:` and `packages:` sections instead of repeating the headings.
 
@@ -25,11 +25,11 @@ sesame_mac: "AA:BB:CC:DD:EE:FF"
 sesame_secret: "REPLACE_WITH_YOUR_32_HEX_CHARACTER_KEY"
 ```
 
-In **Edit**, add this to your device YAML. Set the version and [model](#tested-models).
+In **Edit**, add this to your device YAML and set the [model](#tested-models).
 
 ```yaml
 substitutions:
-  sesame_version: RELEASE_TAG
+  sesame_version: main
   sesame_model: sesame_5_us  # or sesame_5_pro or sesame_5
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
@@ -55,7 +55,7 @@ In **Edit**, include `base.yaml` once and repeat `lock.yaml` for each lock. Give
 
 ```yaml
 substitutions:
-  sesame_version: RELEASE_TAG
+  sesame_version: main
 
 packages:
   sesame:
@@ -118,7 +118,7 @@ ota:
     encryption:
 
 substitutions:
-  sesame_version: RELEASE_TAG
+  sesame_version: main
   sesame_model: sesame_5_us  # or sesame_5_pro or sesame_5
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
@@ -195,16 +195,16 @@ This option adds a Bluetooth read after the first status on each connection and 
 
 ### Try a different core version (experimental)
 
-To try a [libsesame3bt-core release](https://github.com/homy-newfs8/libsesame3bt-core/tags) without changing the ESPHome package, add one line to your existing `substitutions:`. Keep `sesame_version` unchanged. This example explicitly selects the same version currently bundled:
+To try a [libsesame3bt-core release](https://github.com/homy-newfs8/libsesame3bt-core/tags) without changing the ESPHome package, add one line to your existing `substitutions:`. Keep `sesame_version` unchanged. This example explicitly selects the current default version:
 
 ```yaml
 substitutions:
   sesame_core_version: "v0.50.0"
 ```
 
-Replace `v0.50.0` with a trusted upstream `vX.Y.Z` tag or, for a reproducible build, a full lowercase commit SHA. Branches and `latest` aren't accepted. The setting applies to every lock on the ESP32. Remove the line to return to the bundled core.
+Replace `v0.50.0` with a trusted upstream `vX.Y.Z` tag or a full lowercase commit SHA. The core override doesn't accept branches or `latest`. It applies to every lock on the ESP32. Remove the line to return to the pinned core.
 
-Device Builder fetches the selected revision once per cache, applies the integration's patches and logs the version and commit. An incompatible revision can fail to build. There is no automatic fallback. Without an override, the package uses its prepared sources and never fetches the core separately.
+Device Builder applies the same patches to either version and logs the selected commit. The default also verifies the original and patched files against the project's checksums. An override trusts the revision you chose. If it's incompatible, the build fails rather than silently switching versions.
 
 For a new OS3 lock, enter its upstream `model_t` name in `sesame_model` manually. With an override, the build checks numbered lock names such as `sesame_6_pro` against the selected core. A matching name doesn't guarantee the lock uses the same protocol.
 
@@ -237,7 +237,7 @@ Check the bolt and wait for a fresh report before trying again. The ESP32 discon
 
 ## Development
 
-The [developer guide](https://github.com/ssttevee/esphome-sesame/blob/main/DEVELOPMENT.md) covers the [protocol dependency](https://github.com/homy-newfs8/libsesame3bt-core), tests and release process. The development branch pins the dependency as a submodule. Distribution tags include the prepared sources.
+The [developer guide](DEVELOPMENT.md) covers the core submodule, patches, tests and release process. Branches and tags build directly from the same source tree.
 
 Hardware testing used a Sesame 5 US and an [ESP32-S3 with W5500 Ethernet](sesame-bt-proxy.yaml) on ESPHome 2026.12.2 and ESP-IDF 6.1.1. ESP32, ESP32-C3, ESP32-C6 and active Bluetooth Proxy configurations have build coverage only.
 
