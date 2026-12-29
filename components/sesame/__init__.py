@@ -169,7 +169,12 @@ async def to_code(config):
         enum = re.search(r'enum\s+class\s+model_t\b[^{]*\{([^}]*)\}', header)
         if not enum or not re.search(rf'^\s*{re.escape(model)}\s*[,=]', enum[1], re.M):
             raise EsphomeError(f"Sesame core {config['core_version']} does not declare {model} in model_t")
-    esp32.require_mbedtls_tls_extras(['CONFIG_MBEDTLS_CCM_C'])
+    if hasattr(esp32, 'require_mbedtls_tls_extras'):
+        esp32.require_mbedtls_tls_extras(['CONFIG_MBEDTLS_CCM_C'])
+    else:
+        # Earlier builders configure these algorithms directly through ESP-IDF.
+        esp32.add_idf_sdkconfig_option('CONFIG_MBEDTLS_CCM_C', True)
+        esp32.add_idf_sdkconfig_option('CONFIG_MBEDTLS_CMAC_C', True)
     var = await lock.new_lock(config['lock'])
     await cg.register_component(var, config)
     await ble_client.register_ble_node(var, config)
