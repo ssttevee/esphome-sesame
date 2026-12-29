@@ -7,6 +7,7 @@ The lock on the other end is test_core.PythonLock.
 Needs ESPHome importable and an ESP-IDF 6 tree, like test_core.
 """
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -32,6 +33,35 @@ UNKNOWN, LOCKED, UNLOCKED, JAMMED = range(4)
 CONGESTED = '8f'
 
 
+def stage_esphome(src, esphome, extensions):
+    # ESPHome headers include each other relatively, so -I alone cannot replace defines.h.
+    shutil.copytree(esphome, src / 'esphome', ignore=lambda d, names: [
+        n for n in names if not (Path(d) / n).is_dir() and not n.endswith(extensions)])
+    shutil.copytree(HERE / 'stubs', src, dirs_exist_ok=True)
+
+
+def idf_headers():
+    components = test_core.IDF / 'components'
+    psa = components / 'mbedtls/mbedtls/tf-psa-crypto'
+    return [psa / 'include', psa / 'drivers/builtin/include',
+            components / 'bt/host/bluedroid/api/include/api', components / 'bt/include/esp32s3/include',
+            components / 'esp_common/include']
+
+
+@unittest.skipUnless(test_core.IDF and SPEC, 'needs ESPHome and an ESP-IDF 6 tree')
+class HeaderTest(unittest.TestCase):
+    def test_transport_api(self):
+        """Set ESPHOME_HEADER_ROOT to an unpacked wheel to check another release without installing it."""
+        test_core.prepare_core.prepare()
+        installed = Path(next(iter(SPEC.submodule_search_locations)))
+        root = Path(os.environ.get('ESPHOME_HEADER_ROOT', installed.parent))
+        src = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        stage_esphome(src, root / 'esphome', '.h')
+        include = [src, test_core.prepare_core.OUTPUT, COMPONENT, *idf_headers()]
+        test_core.run('g++', '-std=gnu++20', '-DUSE_ESP32', '-DESPHOME_LOG_LEVEL=5', '-fsyntax-only',
+                      '-Werror', '-fno-exceptions', *(f'-I{p}' for p in include), COMPONENT / 'sesame.cpp')
+
+
 @unittest.skipUnless(test_core.IDF and SPEC, 'needs ESPHome and an ESP-IDF 6 tree')
 class TransportTest(unittest.TestCase):
     @classmethod
@@ -39,12 +69,8 @@ class TransportTest(unittest.TestCase):
         test_core.prepare_core.prepare()
         cls.work = Path(tempfile.mkdtemp(prefix='sesame-transport-'))
         cls.addClassCleanup(shutil.rmtree, cls.work)
-        # Staged like an ESPHome build, because its headers include each other relatively.
         src = cls.work / 'src'
-        esphome = Path(SPEC.origin).parent if SPEC.origin else Path(next(iter(SPEC.submodule_search_locations)))
-        shutil.copytree(esphome, src / 'esphome', ignore=lambda d, names: [
-            n for n in names if not (Path(d) / n).is_dir() and not n.endswith(('.h', '.cpp'))])
-        shutil.copytree(HERE / 'stubs', src, dirs_exist_ok=True)
+        stage_esphome(src, Path(next(iter(SPEC.submodule_search_locations))), ('.h', '.cpp'))
 
         components = test_core.IDF / 'components'
         psa = components / 'mbedtls/mbedtls/tf-psa-crypto'
@@ -54,9 +80,7 @@ class TransportTest(unittest.TestCase):
             (shim / f'{name}.h').write_text(f'#include "mbedtls/private/{name}.h"\n')
         library = test_core.cmake_library(psa, cls.work / 'psa', 'tfpsacrypto', f'-idirafter {shim.parent}')
         include = [f'-I{p}' for p in (
-            src, test_core.prepare_core.OUTPUT, COMPONENT, psa / 'include', psa / 'drivers/builtin/include', cls.work / 'psa/include',
-            components / 'bt/host/bluedroid/api/include/api', components / 'bt/include/esp32s3/include',
-            components / 'esp_common/include')]
+            src, test_core.prepare_core.OUTPUT, COMPONENT, *idf_headers(), cls.work / 'psa/include')]
         cxx = ['g++', '-std=gnu++20', '-g', '-DUSE_ESP32', '-DESPHOME_LOG_LEVEL=5', '-fsanitize=address,undefined', '-fno-sanitize=vptr',
                '-fno-sanitize-recover=all', *include]
         cls.program = cls.work / 'harness'

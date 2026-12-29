@@ -19,7 +19,23 @@ using libsesame3bt::core::result_t;
 using libsesame3bt::core::state_t;
 using libsesame3bt::core::Status;
 
+#ifdef ESPHOME_LOG_TAG  // ESPHome 2026.10+
 ESPHOME_LOG_TAG(TAG, "sesame");
+#else
+static constexpr const char *TAG = "sesame";
+#endif
+
+// Both entity helpers arrived in ESPHome 2026.11. Keep optional sensor values lazy.
+#ifdef PUBLISH_STATE
+#define SESAME_LOG_NAME LOG_STR_ARG(this->get_log_name())
+#else
+#define SESAME_LOG_NAME this->get_name().c_str()
+#define PUBLISH_STATE(entity, value) \
+  do { \
+    if ((entity) != nullptr) \
+      (entity)->publish_state(value); \
+  } while (false)
+#endif
 
 static constexpr uint32_t DISCOVERY_TIMEOUT_MS = 10000;
 static constexpr uint32_t LOGIN_TIMEOUT_MS = 10000;
@@ -228,7 +244,7 @@ void SesameLock::control(const lock::LockCall &call) {
   if (!target.has_value() || (*target != lock::LOCK_STATE_LOCKED && *target != lock::LOCK_STATE_UNLOCKED))
     return;
   if (!this->linked_ || this->command_failed_ || !this->parent()->connected() || !this->core_.is_session_active()) {
-    ESP_LOGW(TAG, "[%s] Not connected, command dropped", LOG_STR_ARG(this->get_log_name()));
+    ESP_LOGW(TAG, "[%s] Not connected, command dropped", SESAME_LOG_NAME);
     return;
   }
   // The new state is published when the lock reports it.
@@ -246,7 +262,7 @@ void SesameLock::control(const lock::LockCall &call) {
 }
 
 void SesameLock::on_core_state_(state_t state) {
-  ESP_LOGD(TAG, "[%s] Session state %s", LOG_STR_ARG(this->get_log_name()),
+  ESP_LOGD(TAG, "[%s] Session state %s", SESAME_LOG_NAME,
            state == state_t::active ? "active" : state == state_t::authenticating ? "authenticating" : "idle");
   if (state == state_t::active) {
     this->phase_started_ = this->uptime_updated_ = millis();
@@ -397,7 +413,7 @@ void SesameLock::count_failure_() {
   this->backoff_started_ = millis();
   // Unlike set_enabled(), this neither overrides nor shows up in the user's client switch.
   this->parent()->set_auto_connect(false);
-  ESP_LOGW(TAG, "[%s] Repeated failures, next connection in %u s", LOG_STR_ARG(this->get_log_name()),
+  ESP_LOGW(TAG, "[%s] Repeated failures, next connection in %u s", SESAME_LOG_NAME,
            static_cast<unsigned>(this->backoff_ms_ / 1000));
 }
 
@@ -436,7 +452,7 @@ void SesameLock::reset_() {
 }
 
 void SesameLock::fail_(const char *reason) {
-  ESP_LOGW(TAG, "[%s] Disconnecting: %s", LOG_STR_ARG(this->get_log_name()), reason);
+  ESP_LOGW(TAG, "[%s] Disconnecting: %s", SESAME_LOG_NAME, reason);
   this->reset_();
   this->parent()->disconnect();
   PUBLISH_STATE(this->last_error_, reason);
