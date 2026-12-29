@@ -17,6 +17,9 @@ FILES = CORE | {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h', 'psa_c
                 'psa_crypt.h', 'LICENSE.libsesame3bt-core'}
 if (ROOT / COMPONENT / 'address.py').exists():
     FILES.add('address.py')
+FILES.add('override.py')
+ADAPTER = {'prepare_core.py', 'core.lock.json', 'patches/01-standard-includes.patch',
+           'patches/02-client-only.patch', 'patches/03-os3-only.patch'}
 
 
 class ReleaseTest(unittest.TestCase):
@@ -27,7 +30,7 @@ class ReleaseTest(unittest.TestCase):
         self.repo = self.base / 'source'
         self.src = self.repo / COMPONENT
         self.src.mkdir(parents=True)
-        for name in PUBLIC | {'core.lock.json', 'prepare_core.py', 'release.py'}:
+        for name in PUBLIC | ADAPTER | {'release.py'}:
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.repo / name)
         for name in FILES:
@@ -54,7 +57,7 @@ class ReleaseTest(unittest.TestCase):
         self.package()
         actual = {p.relative_to(self.output): p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
         expected = {COMPONENT / name: (self.src / name).read_bytes() for name in FILES}
-        expected.update({Path(name): (self.repo / name).read_bytes() for name in PUBLIC | docs})
+        expected.update({Path(name): (self.repo / name).read_bytes() for name in PUBLIC | docs | ADAPTER})
         self.assertEqual(set(self.base.iterdir()), {self.repo, self.output})
         self.assertEqual(actual.keys(), expected.keys())
         for path, data in expected.items():
@@ -144,6 +147,24 @@ packages:
             if key not in ('lock', 'rssi'):
                 self.assertTrue(f'{prefix}_lock->set_{key}({prefix}_{key})' in main, key)
 
+    def test_core_override(self):
+        pin = json.loads((ROOT / 'core.lock.json').read_text())
+        self.check_git_package(f"  sesame_core_version: {pin['revision']}\n" + self.two_locks, ['Top', 'Bottom'])
+        self.assertIn(f"experimental libsesame3bt-core {pin['version']} @ {pin['revision']}", self.log)
+        self.assertEqual(self.log.count('experimental libsesame3bt-core'), 1)
+        # The external component and the upstream ref are both cached now.
+        self.env['GIT_CONFIG_VALUE_1'] = 'https://example.invalid/'
+        self.regenerate()
+        self.assertIn('experimental libsesame3bt-core', self.log)
+        yaml = self.node / 'node.yaml'
+        yaml.write_text(yaml.read_text().replace(pin['revision'], 'v999.0.0'))
+        self.regenerate(error='Cannot prepare Sesame core v999.0.0')
+        yaml.write_text(yaml.read_text().replace('v999.0.0', 'bundled'))
+        self.regenerate()
+        self.assertNotIn('experimental libsesame3bt-core', self.log)
+        for name in CORE:
+            self.assertEqual((self.generated / name).read_bytes(), (self.src / name).read_bytes())
+
     def test_git_multiple_locks(self):
         main = self.check_git_package(self.two_locks, ['Top', 'Bottom'])
         self.assertFalse('->set_last_operation(' in main)
@@ -212,6 +233,8 @@ packages:
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
                    GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0=f'url.{origin.as_uri()}.insteadOf',
                    GIT_CONFIG_VALUE_0='https://github.com/ssttevee/esphome-sesame.git')
+        env.update(GIT_CONFIG_COUNT='2', GIT_CONFIG_KEY_1=f'url.{(ROOT / "vendor/core").as_uri()}.insteadOf',
+                   GIT_CONFIG_VALUE_1='https://github.com/homy-newfs8/libsesame3bt-core.git')
         for args in (['init', '-b', 'fixture'], ['add', '.'],
                      ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture']):
             subprocess.run(['git', *args], cwd=origin, env=env, check=True, capture_output=True)
@@ -228,10 +251,10 @@ esp32:
 substitutions:
   sesame_version: fixture
 ''' + snippet)
-        result = subprocess.run([sys.executable, '-m', 'esphome', 'compile', '--only-generate', 'node.yaml'],
-                                cwd=node, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.assertEqual(result.returncode, 0, result.stdout)
+        self.node, self.env = node, env
+        self.regenerate()
         src = node / '.esphome/build/package-test/src'
+        self.generated = src / 'esphome' / COMPONENT
         main = (src / 'main.cpp').read_text()
         self.assertIn('->set_secret(libsesame3bt::Sesame::model_t::sesame_5_pro,', main)
         self.assertEqual(main.count('->set_secret('), len(names))
@@ -240,6 +263,16 @@ substitutions:
                 self.assertIn(name + suffix, main)
         self.assertTrue((src / 'esphome' / COMPONENT / 'upstream_ClientCore.cpp').is_file())
         return main
+
+    def regenerate(self, error=None):
+        result = subprocess.run([sys.executable, '-m', 'esphome', 'compile', '--only-generate', 'node.yaml'],
+                                cwd=self.node, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.log = result.stdout
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, self.log)
+        else:
+            self.assertEqual(result.returncode, 0, self.log)
 
     def test_git_external_component(self):
         self.package()

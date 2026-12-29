@@ -27,6 +27,13 @@ SesameLock = cg.esphome_ns.namespace('sesame').class_(
 )
 
 
+def validate_version(value):
+    value = cv.string_strict(value)
+    if not re.fullmatch(r'bundled|v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40}', value):
+        raise cv.Invalid('Use bundled, an upstream tag like v0.50.0, or a full lowercase commit SHA')
+    return value
+
+
 def validate_key(value):
     value = cv.string_strict(value)
     if not re.fullmatch(r'[a-fA-F0-9]{32}', value):
@@ -48,6 +55,7 @@ TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_
 
 CONFIG_SCHEMA = cv.Schema({
     cv.Required(CONF_MODEL): cv.enum(MODELS),
+    cv.Optional('core_version', default='bundled'): validate_version,
     cv.Required('secret'): cv.sensitive(validate_key),
     # OS3 text tags have a smaller limit than hex-encoded UUID tags.
     cv.Optional('history_tag', default='ESPHome'): cv.All(cv.string_strict, cv.ByteLength(max=29)),
@@ -88,6 +96,9 @@ CONFIG_SCHEMA = cv.All(_lock_id, CONFIG_SCHEMA)
 
 
 def _validate_assignment(config):
+    version = fv.full_config.get().data.setdefault('sesame_core_version', config['core_version'])
+    if version != config['core_version']:
+        raise cv.Invalid('All Sesame locks on a node must use the same core_version')
     client_id = config[ble_client.CONF_BLE_CLIENT_ID]
     mac = str(fv.get_declaring_config(client_id)[CONF_MAC_ADDRESS])
     assigned = fv.full_config.get().data.setdefault('sesame', {})
@@ -108,7 +119,18 @@ def _validate_assignment(config):
 FINAL_VALIDATE_SCHEMA = _validate_assignment
 
 
+def FILTER_SOURCE_FILES():
+    return list(CORE.data.get('sesame_override', {}))
+
+
 async def to_code(config):
+    if config['core_version'] != 'bundled' and 'sesame_override' not in CORE.data:
+        from .override import prepare
+        files = prepare(config['core_version'], CORE.data_dir / 'sesame-core')
+        for name, path in files.items():
+            if not esp32.add_extra_build_file(f'src/esphome/components/sesame/{name}', path):
+                raise cv.Invalid(f'Duplicate Sesame build file: {name}')
+        CORE.data['sesame_override'] = files
     esp32.require_mbedtls_tls_extras(['CONFIG_MBEDTLS_CCM_C'])
     var = await lock.new_lock(config['lock'])
     await cg.register_component(var, config)

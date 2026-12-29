@@ -1,6 +1,7 @@
 # Include once per device. The device's version pin selects the same component.
 substitutions:
   sesame_version: local
+  sesame_core_version: bundled
 
 external_components:
   - source: "${'components' if sesame_version == 'local' else 'github://ssttevee/esphome-sesame@' ~ sesame_version}"

@@ -57,6 +57,12 @@ class ConfigTest(unittest.TestCase):
 
 external_components:''')
 
+    def test_core_version(self):
+        self.validate(self.example.replace('    model:', '    core_version: main\n    model:'),
+                      error='upstream tag')
+        self.validate(self.two_clients() + self.second_lock.replace('    model:', '    core_version: v0.50.0\n    model:'),
+                      error='same core_version')
+
     def test_duplicate_mac(self):
         config = self.two_clients('ca:fe:ba:be:12:34') + self.second_lock
         self.validate(config, error="'back_door_ble' has the same MAC address as 'front_door_ble'")

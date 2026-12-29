@@ -26,6 +26,7 @@ sensor:
 sesame:
   - id: ${sesame_id}_lock
     model: ${sesame_model}
+    core_version: ${sesame_core_version}
     ble_client_id: ${sesame_id}_ble_client
     secret: ${sesame_secret}
     history_tag: "${sesame_history_tag}"

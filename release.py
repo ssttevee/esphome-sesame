@@ -16,8 +16,8 @@ COMPONENT = Path('components/sesame')
 # Only ship reviewed examples, never a user's personalized copy. Update these
 # digests after reviewing changes for credentials, including comments.
 PUBLIC = {
-    'packages/base.yaml': 'f94f9c6eeaf51e74cb9736f988892dc96c89ddde2f7aa15972ae8ee2ff8c0cde',
-    'packages/lock.yaml': '131854488be2b1f9073456e46a0d86ebbec92a4ace714fedb3dbe77a1792a00d',
+    'packages/base.yaml': '6d106f2b7b0e9b8b808dd1c22daff6ff8b26d6e48b97e51334199d8f15be3fae',
+    'packages/lock.yaml': '5b79f662652b47ad75696d85d41d44413a371a57ebc329603dd15b2280f34d7a',
     'packages/history.yaml': '2dfce4492a2de90e1bfc15a8218e6dc99318bca3d9f4af70fd3a2591e0955d7f',
     'packages/sesame.yaml': '6de9e63506520143de5cee500f2600a764273b5a52bd763bce55284848fddd15',
     'minimal.yaml': 'f5136d4daba8fe5d9e8789ba9b2c5c41b102091e9a1cc1cb52ff6086d5063c3d',
@@ -32,6 +32,9 @@ def payload():
     names = {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h',
              'psa_crypt.cpp', 'psa_crypt.h'}
     paths = {COMPONENT / name for name in names}
+    paths.update(map(Path, ('prepare_core.py', 'core.lock.json', 'patches/01-standard-includes.patch',
+                            'patches/02-client-only.patch', 'patches/03-os3-only.patch')))
+    paths.add(COMPONENT / 'override.py')
     for relative in (COMPONENT / 'address.py', Path('README.md'), Path('SECURITY.md'), Path('LICENSE')):
         path = core.ROOT / relative
         if path.exists() or path.is_symlink():
