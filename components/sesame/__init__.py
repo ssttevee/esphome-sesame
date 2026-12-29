@@ -5,6 +5,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 import esphome.final_validate as fv
 from esphome.core import CORE, EsphomeError
+from esphome.core.config import DEVICE_SCHEMA
 from esphome.components import binary_sensor, ble_client, esp32, lock, sensor, text_sensor
 from esphome.const import (
     CONF_MAC_ADDRESS, CONF_MODEL, DEVICE_CLASS_BATTERY, DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_VOLTAGE,
@@ -61,7 +62,16 @@ def _lock_id(config):
 
 TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_tag')
 
+
+def _device_schema(value):
+    # Older ESPHome rejects relation; newer ESPHome requires it.
+    if isinstance(value, dict) and 'relation' in DEVICE_SCHEMA.schema:
+        value = {'relation': 'via', **value}
+    return DEVICE_SCHEMA(value)
+
+
 CONFIG_SCHEMA = cv.Schema({
+    cv.Optional('device'): _device_schema,
     cv.Required(CONF_MODEL): cv.string_strict,
     cv.Optional('core_version', default='pinned'): validate_version,
     cv.Required('secret'): cv.sensitive(validate_key) if hasattr(cv, 'sensitive') else validate_key,
@@ -156,6 +166,9 @@ def _validate_assignment(config):
             path=[ble_client.CONF_BLE_CLIENT_ID],
         )
     assigned[mac] = client_id
+    # IDs are resolved now. Let ESPHome generate and register the device as usual.
+    if 'device' in config:
+        fv.full_config.get()['esphome']['devices'].append(config.pop('device'))
     return config
 
 

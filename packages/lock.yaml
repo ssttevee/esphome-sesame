@@ -3,12 +3,6 @@ defaults:
   sesame_command_tag: ESPHome
   sesame_operation_details: false
 
-esphome:
-  devices:
-    - id: ${sesame_id}_device
-      name: "${sesame_name}"
-      relation: via
-
 ble_client:
   - id: ${sesame_id}_ble_client
     mac_address: ${sesame_mac}
@@ -26,6 +20,9 @@ sensor:
 
 sesame:
   - id: ${sesame_id}_lock
+    device:
+      id: ${sesame_id}_device
+      name: "${sesame_name}"
     model: ${sesame_model}
     core_version: ${sesame_core_version}
     ble_client_id: ${sesame_id}_ble_client

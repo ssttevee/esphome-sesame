@@ -47,7 +47,7 @@ esp32:
   framework:
     type: esp-idf
 substitutions:
-  sesame_version: main
+  sesame_version: &sesame_version main
 ''' + snippet)
         return self.regenerate(error)
 
@@ -76,7 +76,7 @@ packages:
     two = '''packages:
   sesame:
     url: https://github.com/ssttevee/esphome-sesame.git
-    ref: ${sesame_version}
+    ref: *sesame_version
     files:
       - packages/base.yaml
       - path: packages/lock.yaml
@@ -121,6 +121,8 @@ packages:
 
     def test_per_lock_features(self):
         main = self.start(self.two + '          sesame_operation_details: true\n')
+        # ESPHome renamed the entity setter during 2026.
+        main = main.replace('->set_device(', '->set_device_(')
         self.assertEqual(main.count('->set_secret('), 2)
         for prefix, addr, model, key, tag in [('top','34','sesame_5_pro','01','Upstairs'),
                                                ('bottom','35','sesame_5_us','02','ESPHome')]:
