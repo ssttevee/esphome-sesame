@@ -41,6 +41,14 @@ def validate_key(value):
     return value
 
 
+def validate_history_tag(value):
+    # OS3 limits text tags by encoded size, not characters.
+    value = cv.string_strict(value)
+    if len(value.encode('utf-8')) > 29:
+        raise cv.Invalid('History tag must be at most 29 UTF-8 bytes')
+    return value
+
+
 def _lock_id(config):
     # !extend matches the outer list item's id. Keep the original lock.id form too.
     if isinstance(config, dict) and 'id' in config and isinstance(config.get('lock'), dict):
@@ -56,9 +64,8 @@ TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_
 CONFIG_SCHEMA = cv.Schema({
     cv.Required(CONF_MODEL): cv.string_strict,
     cv.Optional('core_version', default='pinned'): validate_version,
-    cv.Required('secret'): cv.sensitive(validate_key),
-    # OS3 text tags have a smaller limit than hex-encoded UUID tags.
-    cv.Optional('history_tag', default='ESPHome'): cv.All(cv.string_strict, cv.ByteLength(max=29)),
+    cv.Required('secret'): cv.sensitive(validate_key) if hasattr(cv, 'sensitive') else validate_key,
+    cv.Optional('history_tag', default='ESPHome'): validate_history_tag,
     cv.Required('lock'): lock.lock_schema(SesameLock),
     cv.Optional('battery_pct'): sensor.sensor_schema(
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
