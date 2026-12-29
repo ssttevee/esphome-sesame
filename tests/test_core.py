@@ -81,7 +81,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual((COMPONENT / 'LICENSE.libsesame3bt-core').read_bytes(), self.sources['LICENSE.txt'])
 
     def test_no_legacy_crypto(self):
-        for path in list(COMPONENT.glob('upstream_*')) + list(COMPONENT.glob('psa_crypt.*')):
+        for path in list(prepare_core.OUTPUT.glob('upstream_*')) + list(COMPONENT.glob('psa_crypt.*')):
             self.assertNotIn('mbedtls', path.read_text().lower(), path.name)
 
 
@@ -172,15 +172,15 @@ class CoreTest(unittest.TestCase):
         psa_library = cmake_library(psa, cls.work / 'psa', 'tfpsacrypto', f'-idirafter {shim}')
         legacy_library = cmake_library(legacy, cls.work / 'legacy', 'mbedcrypto')
 
-        include = ['-I', COMPONENT, '-I', psa / 'include', '-I', psa / 'drivers/builtin/include', '-I', cls.work / 'psa/include']
+        include = ['-I', prepare_core.OUTPUT, '-I', COMPONENT, '-I', psa / 'include', '-I', psa / 'drivers/builtin/include', '-I', cls.work / 'psa/include']
         cxx = ['g++', '-std=gnu++20', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all']
         strict = ['-Wall', '-Wextra', '-Werror', '-fno-exceptions']
         cls.client = cls.work / 'client'
         run(*cxx, *strict, *include, '-c', COMPONENT / 'psa_crypt.cpp', '-o', cls.work / 'psa_crypt.o')
         run(*cxx, *include, ROOT / 'tests/core/client.cpp', cls.work / 'psa_crypt.o',
-            *sorted(COMPONENT.glob('upstream_*.cpp')), psa_library, '-o', cls.client)
+            *sorted(prepare_core.OUTPUT.glob('upstream_*.cpp')), psa_library, '-o', cls.client)
         # ESPHome includes every component header from main.cpp.
-        for header in [*COMPONENT.glob('upstream_*.h'), COMPONENT / 'psa_crypt.h', COMPONENT / 'sesame_core.h']:
+        for header in [*prepare_core.OUTPUT.glob('upstream_*.h'), COMPONENT / 'psa_crypt.h', COMPONENT / 'sesame_core.h']:
             run('g++', '-std=gnu++20', '-fsyntax-only', '-x', 'c++', *include, header)
 
         upstream = cls.work / 'upstream'

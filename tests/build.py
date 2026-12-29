@@ -4,7 +4,6 @@ import base64
 import os
 from pathlib import Path
 import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,7 +40,7 @@ def build(args, work):
         config = config.replace('  - source: components',
                                 f'  - source:\n      type: git\n      url: {ROOT.as_uri()}\n      ref: {args.git_ref}')
     else:
-        shutil.copytree(args.components, work / 'components')
+        (work / 'components').symlink_to(args.components.resolve(), target_is_directory=True)
     (work / 'node.yaml').write_text(config)
     (work / 'secrets.yaml').write_text(f'''sesame_mac: 'CA:FE:BA:BE:12:34'
 sesame_secret: '{secrets.token_hex(16)}'
@@ -77,6 +76,6 @@ if __name__ == '__main__':
     parser.add_argument('--profile', choices=['lock-only', 'full', 'proxy'], default='full')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--components', type=Path, default=ROOT / 'components')
-    source.add_argument('--git-ref', help='fetch a local distribution ref through ESPHome')
+    source.add_argument('--git-ref', help='fetch a local branch or tag through ESPHome')
     with tempfile.TemporaryDirectory(prefix='sesame-check-') as directory:
         build(parser.parse_args(), Path(directory))

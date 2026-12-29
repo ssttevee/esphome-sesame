@@ -27,8 +27,10 @@ SesameLock = cg.esphome_ns.namespace('sesame').class_(
 
 def validate_version(value):
     value = cv.string_strict(value)
-    if not re.fullmatch(r'bundled|v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40}', value):
-        raise cv.Invalid('Use bundled, an upstream tag like v0.50.0, or a full lowercase commit SHA')
+    if value == 'bundled':  # compatibility with older package defaults
+        return 'pinned'
+    if not re.fullmatch(r'pinned|v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40}', value):
+        raise cv.Invalid('Use pinned, an upstream tag like v0.50.0, or a full lowercase commit SHA')
     return value
 
 
@@ -53,7 +55,7 @@ TEXT_ENTITIES = ('last_error', 'last_operation', 'operation_source', 'operation_
 
 CONFIG_SCHEMA = cv.Schema({
     cv.Required(CONF_MODEL): cv.string_strict,
-    cv.Optional('core_version', default='bundled'): validate_version,
+    cv.Optional('core_version', default='pinned'): validate_version,
     cv.Required('secret'): cv.sensitive(validate_key),
     # OS3 text tags have a smaller limit than hex-encoded UUID tags.
     cv.Optional('history_tag', default='ESPHome'): cv.All(cv.string_strict, cv.ByteLength(max=29)),
@@ -94,7 +96,7 @@ CONFIG_SCHEMA = cv.Schema({
 
 def _validate_model(config):
     name = config[CONF_MODEL]
-    if config['core_version'] == 'bundled' or not re.fullmatch(r'sesame_(?:[5-9]|[1-9][0-9]+)(?:_[a-z0-9]+)*', name):
+    if config['core_version'] == 'pinned' or not re.fullmatch(r'sesame_(?:[5-9]|[1-9][0-9]+)(?:_[a-z0-9]+)*', name):
         with cv.prepend_path(CONF_MODEL):
             cv.one_of(*MODELS)(name)
     return config
@@ -157,20 +159,21 @@ FINAL_VALIDATE_SCHEMA = _validate_assignment
 
 
 def FILTER_SOURCE_FILES():
-    return list(CORE.data.get('sesame_override', {}))
+    # Ignore legacy generated files left behind by older local builds.
+    return list(CORE.data.get('sesame_core_files', {}))
 
 
 async def to_code(config):
-    if config['core_version'] != 'bundled' and 'sesame_override' not in CORE.data:
-        from .override import prepare
+    if 'sesame_core_files' not in CORE.data:
+        from .core_loader import prepare
         files = prepare(config['core_version'], CORE.data_dir / 'sesame-core')
         for name, path in files.items():
             if not esp32.add_extra_build_file(f'src/esphome/components/sesame/{name}', path):
                 raise EsphomeError(f'Duplicate Sesame build file: {name}')
-        CORE.data['sesame_override'] = files
+        CORE.data['sesame_core_files'] = files
     model = config[CONF_MODEL]
-    if config['core_version'] != 'bundled':
-        header = CORE.data['sesame_override']['upstream_Sesame.h'].read_text()
+    if config['core_version'] != 'pinned':
+        header = CORE.data['sesame_core_files']['upstream_Sesame.h'].read_text()
         enum = re.search(r'enum\s+class\s+model_t\b[^{]*\{([^}]*)\}', header)
         if not enum or not re.search(rf'^\s*{re.escape(model)}\s*[,=]', enum[1], re.M):
             raise EsphomeError(f"Sesame core {config['core_version']} does not declare {model} in model_t")

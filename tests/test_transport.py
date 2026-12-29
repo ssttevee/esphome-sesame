@@ -54,7 +54,7 @@ class TransportTest(unittest.TestCase):
             (shim / f'{name}.h').write_text(f'#include "mbedtls/private/{name}.h"\n')
         library = test_core.cmake_library(psa, cls.work / 'psa', 'tfpsacrypto', f'-idirafter {shim.parent}')
         include = [f'-I{p}' for p in (
-            src, COMPONENT, psa / 'include', psa / 'drivers/builtin/include', cls.work / 'psa/include',
+            src, test_core.prepare_core.OUTPUT, COMPONENT, psa / 'include', psa / 'drivers/builtin/include', cls.work / 'psa/include',
             components / 'bt/host/bluedroid/api/include/api', components / 'bt/include/esp32s3/include',
             components / 'esp_common/include')]
         cxx = ['g++', '-std=gnu++20', '-g', '-DUSE_ESP32', '-DESPHOME_LOG_LEVEL=5', '-fsanitize=address,undefined', '-fno-sanitize=vptr',
@@ -63,7 +63,7 @@ class TransportTest(unittest.TestCase):
         test_core.run(*cxx, '-Wall', '-Wextra', '-Wno-unused-parameter', '-Werror', '-fno-exceptions', '-c',
                       COMPONENT / 'sesame.cpp', '-o', cls.work / 'sesame.o')
         test_core.run(*cxx, '-w', '-ffunction-sections', '-Wl,--gc-sections', HERE / 'harness.cpp', cls.work / 'sesame.o', *(src / 'esphome' / s for s in SOURCES),
-                      COMPONENT / 'psa_crypt.cpp', *sorted(COMPONENT.glob('upstream_*.cpp')), library,
+                      COMPONENT / 'psa_crypt.cpp', *sorted(test_core.prepare_core.OUTPUT.glob('upstream_*.cpp')), library,
                       '-o', cls.program)
 
     def setUp(self):

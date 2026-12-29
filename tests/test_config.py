@@ -13,7 +13,7 @@ class ConfigTest(unittest.TestCase):
     def validate(self, config, secret='01' * 16, error=None, generate=False):
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
-            shutil.copytree(ROOT / 'components', here / 'components')
+            (here / 'components').symlink_to(ROOT / 'components', target_is_directory=True)
             shutil.copytree(ROOT / 'packages', here / 'packages')
             shutil.copyfile(ROOT / 'bench.yaml', here / 'bench.yaml')
             shutil.copyfile(ROOT / 'minimal.yaml', here / 'minimal.yaml')

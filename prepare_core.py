@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-OUTPUT = ROOT / 'components' / 'sesame'
+OUTPUT = ROOT / '.esphome' / 'host-core'
 SOURCE = ROOT / 'vendor' / 'core'
 LOCK = json.loads((ROOT / 'core.lock.json').read_text())
 
@@ -85,9 +85,9 @@ def generate(sources, *, lock=LOCK):
 
 
 def adapt(revision, repo=SOURCE):
-    """Prepare an explicitly selected commit without changing the bundled pin."""
+    """Prepare an explicitly selected commit without changing the default pin."""
     sources = archive_at(revision, repo)
-    if sources['LICENSE.txt'] != (OUTPUT / 'LICENSE.libsesame3bt-core').read_bytes():
+    if sources['LICENSE.txt'] != (ROOT / 'components/sesame/LICENSE.libsesame3bt-core').read_bytes():
         raise PrepareError('Upstream license changed; review manually')
     lock = deepcopy(LOCK)
     lock.update(revision=revision, version=json.loads(sources['library.json'])['version'])
@@ -105,16 +105,21 @@ def stale(output):
             or sha256((output / entry['output']).read_bytes()) != entry['output_sha256']]
 
 
+def pinned(sources):
+    files = generate(sources)
+    for entry in LOCK['files'].values():
+        if sha256(files[entry['output']]) != entry['output_sha256']:
+            raise PrepareError(f"{entry['output']}: generated sha256 mismatch")
+    return files
+
+
 def prepare(output=OUTPUT, source=None):
     output = Path(output)
     pending = stale(output)
     if source and not pending:
         return []
     sources = ({p: (Path(source) / p).read_bytes() for p in LOCK['files']} if source else fetch_archive())
-    files = generate(sources)
-    for entry in LOCK['files'].values():
-        if sha256(files[entry['output']]) != entry['output_sha256']:
-            raise PrepareError(f"{entry['output']}: generated sha256 mismatch")
+    files = pinned(sources)
     output.mkdir(parents=True, exist_ok=True)
     for name in pending:
         temporary = output / (name + '.tmp')

@@ -1,4 +1,4 @@
-"""Opt-in core builds. Never modify the external component checkout."""
+"""Prepare the core in ESPHome's cache, never in the component checkout."""
 import importlib.util
 import logging
 from pathlib import Path
@@ -30,7 +30,7 @@ def _fetch(core, ref, cache):
     revision = core.git(repo, 'rev-parse', '--verify', 'refs/sesame/source^{commit}').decode().strip()
     if not ref.startswith('v') and revision != ref:
         raise core.PrepareError('Commit does not match the requested SHA')
-    return core.adapt(revision, repo)
+    return revision, repo
 
 
 def prepare(ref, cache):
@@ -40,7 +40,15 @@ def prepare(ref, cache):
     core = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(core)
-        lock, files = _fetch(core, ref, cache)
+        if ref == 'pinned':
+            lock = core.LOCK
+            if (core.SOURCE / '.git').exists():
+                sources = core.fetch_archive()
+            else:
+                sources = core.archive_at(*_fetch(core, lock['revision'], cache))
+            files = core.pinned(sources)
+        else:
+            lock, files = core.adapt(*_fetch(core, ref, cache))
         output = cache / 'prepared' / core.sha256(b''.join(files.values()))
         output.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output) as tmp:
@@ -49,7 +57,10 @@ def prepare(ref, cache):
                 path.write_bytes(data)
                 path.replace(output / name)
     except (RuntimeError, OSError, ValueError, KeyError) as exc:
-        raise EsphomeError(f'Cannot prepare Sesame core {ref}: {exc}. Remove sesame_core_version '
-                           'to restore the bundled core.') from exc
-    _LOG.warning('Using experimental libsesame3bt-core %s @ %s', lock['version'], lock['revision'])
+        hint = '' if ref == 'pinned' else ' Remove sesame_core_version to restore the pinned core.'
+        raise EsphomeError(f'Cannot prepare Sesame core {ref}: {exc}.{hint}') from exc
+    if ref == 'pinned':
+        _LOG.info('Using pinned libsesame3bt-core %s @ %s', lock['version'], lock['revision'])
+    else:
+        _LOG.warning('Using experimental libsesame3bt-core %s @ %s', lock['version'], lock['revision'])
     return {name: output / name for name in files}
