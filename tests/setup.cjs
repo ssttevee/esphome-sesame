@@ -40,7 +40,8 @@ test('optional features and command labels follow each lock', () => {
 test('reject ambiguous assignments and unsafe substitutions', () => {
   for (const bad of [a,{...b,name:'Front-Door'},{...b,model:'unknown'},{...b,name:'${unsafe}'},{...b,secret:'bad'}])
     assert.throws(()=>generate([a,bad]));
-  assert.throws(()=>generate([a],'main'));
+  for (const ref of ['', 'main']) assert.match(generate([a],ref).device,/sesame_version: "main"/);
+  assert.throws(()=>generate([a],'other-branch'));
   assert.throws(()=>generate([a],'v1\nlogger:'));
   const pair = generate([{...a,name:'玄関上'},{...b,name:'玄関下'}]);
   assert.ok(!pair.device.toLowerCase().includes(a.mac.replaceAll(':','').toLowerCase()));

@@ -4,11 +4,11 @@ const models = {sesame_5:'Sesame 5', sesame_5_pro:'Sesame 5 Pro', sesame_5_us:'S
 const quote = JSON.stringify;
 function generate(locks, version = '', multiple = false) {
   if (!locks.length) throw Error('Add a lock first.');
-  if (version && !/^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version))
-    throw Error('Use a release tag such as v1.2.3, or leave it blank for a placeholder.');
+  if (version && version !== 'main' && !/^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version))
+    throw Error('Use a release tag such as v1.2.3, or leave it blank for main.');
   const multi = multiple || locks.length > 1;
   const ids = new Set(), addresses = new Set();
-  let device = `substitutions:\n  sesame_version: ${version ? quote(version) : 'RELEASE_TAG'}\n`;
+  let device = `substitutions:\n  sesame_version: ${quote(version || 'main')}\n`;
   if (multi) device += `
 packages:
   sesame:

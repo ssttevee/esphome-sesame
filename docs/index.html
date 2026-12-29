@@ -37,8 +37,8 @@
 <section id="output" hidden>
 <h2>Device Builder</h2>
 <label class="check"><input type="checkbox" id="multi">Use multiple-lock format</label>
-<label>Package release<input id="version" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="RELEASE_TAG"></label>
-<p id="versionHint">No release selected. Replace RELEASE_TAG with a published version before installing. Don't use main.</p>
+<label>Package version<input id="version" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="main"></label>
+<p id="versionHint">Defaults to main. To keep the same integration version on future builds, enter a published release tag.</p>
 <p id="problem" role="alert"></p>
 <div id="blocks"><article><div class="line"><b>1 · Secrets</b><button id="copySecrets">Copy secrets</button></div><p>Paste into Secrets. Keep these private, including your clipboard.</p><pre id="secrets"></pre><button id="show">Show keys</button></article>
 <article><div class="line"><b>2 · Device YAML</b><button id="copyDevice">Copy YAML</button></div><p>Merge into your device's existing configuration, then select Install.</p><pre id="device"></pre></article></div>
