@@ -2,7 +2,7 @@
 
 The client under test links ESP-IDF's own TF-PSA-Crypto sources (software build,
 ASan/UBSan). It runs as a separate process against two independent locks: the
-unmodified upstream server on mbedTLS 3.6, and a Python lock on OpenSSL.
+upstream server on mbedTLS 3.6, and a Python lock on OpenSSL.
 Needs an ESP-IDF 6 tree: $IDF_PATH or ESPHome's download.
 """
 import os
@@ -192,6 +192,14 @@ class CoreTest(unittest.TestCase):
             (upstream / path).parent.mkdir(parents=True, exist_ok=True)
             (upstream / path).write_bytes(content)
         core = upstream / 'lib/libsesame3bt-core'
+        # GCC 15 also matches tuple's allocator constructor for {}. Disambiguate
+        # the idle session ID only in the disposable server, never the firmware.
+        server = core / 'ServerCoreImpl.cpp'
+        source = server.read_bytes()
+        idle = b'return {{}, result_t::success};'
+        if source.count(idle) != 1:
+            raise RuntimeError('Review the GCC 15 test peer workaround after the core update')
+        server.write_bytes(source.replace(idle, b'return {std::nullopt, result_t::success};'))
         (shim / 'esp_timer.h').write_text('#include <cstdint>\ninline int64_t esp_timer_get_time() { return 0; }\n')
         cls.peer = cls.work / 'peer'
         run('g++', '-std=gnu++20', '-w', '-DESP32', '-include', 'cstdint', '-include', 'vector', '-I', core,

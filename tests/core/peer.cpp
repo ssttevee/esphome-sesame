@@ -1,4 +1,4 @@
-// Unmodified upstream SesameServerCore on mbedTLS 3.6, acting as the lock.
+// Upstream SesameServerCore on mbedTLS 3.6, acting as the lock.
 #include <iostream>
 #include <sstream>
 #include <vector>
