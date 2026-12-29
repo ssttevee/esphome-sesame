@@ -52,5 +52,108 @@ function share(n) {
  await $('#clear').click(); assert.equal(await $('#locks input').count(),0);
  assert.equal(await $('#device').textContent(),''); assert.deepEqual(errors,[]);
  console.log('Passed: simulated camera, release, duplicate, screenshot, multi YAML, masked secrets, clipboard, layout, reset');
+ assert.ok(await $('#manual summary').isVisible(), 'manual entry available alongside QR');
+ await $('#manual summary').click();
+ await $('#address').fill('ca:fe:00:00:00:01');
+ await $('#key').fill('bad-key');
+ await $('#add').click();
+ assert.match(await $('#notice').innerText(), /32/);
+ assert.equal(await $('#key').getAttribute('type'),'password');
+ await $('#key').fill('03'.repeat(16));
+ await $('#add').click();
+ assert.equal(await $('#locks code').innerText(),'CA:FE:00:00:00:01');
+ assert.equal(await $('#key').inputValue(),'');
+ await $('#locks select').selectOption('sesame_6');
+ await $('#locks .name').fill('Porch');
+ assert.match(await $('#device').textContent(), /Porch/);
+ await $('#manual summary').click();
+ await $('#key').fill('04'.repeat(16));
+ await $('#clear').click();
+ assert.equal(await $('#key').inputValue(),'');
+ console.log('Passed: manual MAC entry, validation, editing and clear');
+ await $('#manual summary').click();
+ await $('#address').fill('0b0b0b0b-0b0b-0b0b-0b0b-0b0b0b0b0b0b');
+ await $('#key').fill('01'.repeat(16));
+ await $('#add').click();
+ await $('#locks code').waitFor();
+ await load(share(1)); await page.getByText(/already listed/).waitFor();
+ await $('#clear').click();
+ console.log('Passed: UUID entry matches QR');
+ await page.goto(origin+'/#migrate');
+ assert.ok(await $('#yaml').isVisible(), 'migration link opens paste panel');
+ const base='esphome:\n  name: sample\nesp32:\n  board: esp32dev\n  framework:\n    type: esp-idf\nwifi:\n  ssid: example\n  password: synthetic-only\n';
+ const single=await page.evaluate(()=>generate([{name:'Garden',model:'sesame_5',mac:'CA:FE:00:00:00:01',secret:'03'.repeat(16)}],'v1.2.3').device);
+ await $('#yaml').fill(base+single);
+ await $('#import').click();
+ await $('#locks .name').waitFor();
+ assert.equal(await $('#yaml').inputValue(),'');
+ assert.equal(await $('#version').inputValue(),'v1.2.3');
+ assert.equal(await $('#copySecrets').isVisible(),false);
+ await $('#locks .name').fill('Patio');
+ assert.equal(await $('#device').textContent(),'');
+ assert.ok(!(await $('body').innerText()).includes('synthetic-only'));
+ await $('#copyDevice').click();
+ const copied=await page.evaluate(()=>navigator.clipboard.readText());
+ assert.match(copied,/synthetic-only/); assert.match(copied,/Patio/); assert.match(copied,/!secret sesame_secret/);
+ await $('#showDevice').click();
+ assert.equal(await $('#device').textContent(),copied);
+ await load(share(2)); await $('#locks .name').nth(1).waitFor();
+ assert.equal(await $('#device').textContent(),'');
+ assert.ok(await $('#copySecrets').isVisible());
+ await $('.remove').last().click();
+ assert.equal(await $('#copySecrets').isVisible(),false);
+ await $('#clear').click();
+ assert.equal(await $('#device').textContent(),'');
+ assert.deepEqual(errors,[]);
+ console.log('Passed: migration link, package import, edit, masked YAML, copy, add and remove');
+ await page.reload();
+ await $('#yaml').fill('wifi: [synthetic-only');
+ await $('#import').click();
+ assert.ok(await $('#importError').innerText());
+ assert.doesNotMatch(await $('#importError').innerText(),/synthetic-only/);
+ await $('#clear').click();
+ assert.equal(await $('#yaml').inputValue(),'');
+ await $('#migrate summary').click();
+ await $('#yaml').fill(base);
+ await $('#import').click();
+ await $('#empty').waitFor();
+ await load(share(1)); await $('#showDevice').click();
+ assert.match(await $('#device').innerText(),/synthetic-only/);
+ await $('#clear').click();
+ await $('#migrate summary').click();
+ await $('#yaml').fill(base+`external_components:
+  - source: {type: git, url: https://github.com/homy-newfs8/esphome-sesame3.git}
+    components: [sesame, sesame_ble]
+sesame:
+  - id: porch
+    model: sesame_5_us
+    uuid: 00112233-4455-6677-8899-aabbccddeeff
+    secret: !secret porch_key
+    lock: {id: porch_lock, name: Porch}
+    battery_pct: {name: Porch battery}
+`);
+ await $('#import').click();
+ await $('#warnings').waitFor();
+ assert.match(await $('#loaded h2').innerText(),/migration/i);
+ assert.ok(await $('#warnings').innerText());
+ assert.equal(await $('#device').textContent(),'');
+ await $('#showDevice').click();
+ assert.match(await $('#device').innerText(),/!secret porch_key/);
+ assert.doesNotMatch(await $('#device').innerText(),/uuid:|esphome-sesame3/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360);
+ await $('#clear').click();
+ assert.deepEqual(errors,[]);
+ console.log('Passed: initial deep link, invalid YAML, plain ESP32 and legacy migration');
+ await $('#migrate summary').click();
+ await $('#yaml').fill(base+single);
+ await page.evaluate(() => {
+   document.querySelector('#import').click();
+   const yaml=document.querySelector('#yaml');
+   yaml.value='new draft';
+   yaml.dispatchEvent(new Event('input'));
+ });
+ assert.equal(await $('#yaml').inputValue(),'new draft','an older import cannot replace a newer draft');
+ await $('#clear').click();
+ assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

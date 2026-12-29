@@ -4,10 +4,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f7f6ef">
-<title>Sesame · ESPHome setup</title>
+<title>Sesame · ESPHome YAML editor</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="setup.css">
-<script defer src="vendor/jsQR.js"></script><script defer src="parse.js"></script><script defer src="config.js"></script><script defer src="setup.js"></script>
+<script defer src="vendor/jsQR.js"></script>
+<script defer src="vendor/yaml.js"></script>
+<script defer src="parse.js"></script>
+<script defer src="config.js"></script>
+<script defer src="migrate.js"></script>
+<script defer src="setup.js"></script>
 </head><body>
 <header><strong><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="10" fill="#075b51"/><circle cx="16" cy="16" r="8" fill="none" stroke="#c1f092" stroke-width="2"/><path d="M13 19l6-6" stroke="#c1f092" stroke-width="3" stroke-linecap="round"/></svg>Sesame <span>/ ESPHome</span></strong><button id="clear" hidden>Clear all</button></header>
 <main>
@@ -19,8 +24,15 @@
 <path d="M173 81h18m-7-7 7 7-7 7" fill="none" stroke-linecap="round"/>
 <g transform="translate(205 33) rotate(9 34 48)"><rect width="70" height="95" rx="22" fill="#075b51"/><rect width="65" height="92" rx="21" fill="#c1ef92"/><circle cx="32" cy="34" r="23" fill="#fffef6"/><path d="M23 43l18-18" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="76" r="2"/></g></g>
 <path d="M176 14l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM53 103l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="#f68749"/></svg>
-<h1>Set up your locks</h1><p>Scan a Sesame key to create the YAML for ESPHome Device Builder.</p>
+<h1>Set up your locks</h1><p>Create ESPHome YAML or edit an existing device configuration.</p>
 </section>
+<details id="migrate"><summary>Import or migrate YAML</summary>
+<p>Paste your full ESPHome device configuration, including any old esphome-sesame3 settings. Leave <code>!secret</code> references in place. Don’t paste secrets.yaml.</p>
+<label>Device YAML<textarea id="yaml" rows="7" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="esphome:&#10;  name: my-device"></textarea></label>
+<button id="import" class="primary">Import YAML</button>
+<p id="importError" role="alert"></p>
+</details>
+<section id="loaded" hidden><h2></h2><p id="warnings"></p><p id="empty">Add a lock below to update this device.</p></section>
 <div id="locks"></div>
 <template id="row"><article><div class="line"><code></code><button class="remove">Remove</button></div><div class="fields"><label>Lock name<input class="name" maxlength="48" autocomplete="off" spellcheck="false"></label><label>Model<select><option value="">Choose model</option></select></label></div>
 <details><summary>Optional features</summary>
@@ -30,6 +42,11 @@
 <p>The command label works even when operation details are off.</p></details></article></template>
 <section id="scanner" hidden><video muted playsinline autoplay></video><div class="guide"></div><button id="stop">Cancel scan</button></section>
 <div id="actions"><button class="primary" id="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg><span>Scan QR code</span></button><button id="image"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M4 18l6-6 4 4 3-3 4 4"/><circle cx="15" cy="8" r="1"/></svg>Choose image</button><input type="file" accept="image/png,image/jpeg,image/webp" id="file" hidden></div>
+<details id="manual"><summary>Enter a lock manually</summary>
+<label>Bluetooth MAC address or UUID<input id="address" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF or UUID"></label>
+<label>Secret key · 32 hex digits<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+<button id="add" class="primary">Add lock</button>
+</details>
 <p id="notice" role="status"></p>
 <details id="help"><summary>Where do I find the QR code?</summary><p>Open the lock in the Sesame app and display its Owner or Manager key. Scan from a second screen, or choose a screenshot from this phone. Crop to one complete code, including its white border.</p><p>Treat the image like a key. Delete screenshots and any backups when done. Never send them to a public QR reader.</p></details>
 <section id="output" hidden>
@@ -38,8 +55,11 @@
 <label>Package version<input id="version" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="main"></label>
 <p id="versionHint">Defaults to main. To keep the same integration version on future builds, enter a published release tag.</p>
 <p id="problem" role="alert"></p>
-<div id="blocks"><article><div class="line"><b>1 · Secrets</b><button id="copySecrets">Copy secrets</button></div><p>Paste into Secrets. Keep these private, including your clipboard.</p><pre id="secrets"></pre><button id="show">Show keys</button></article>
-<article><div class="line"><b>2 · Device YAML</b><button id="copyDevice">Copy YAML</button></div><p>Merge into your device's existing configuration, then select Install.</p><pre id="device"></pre></article></div>
+<div id="blocks"><article id="secretBlock"><div class="line"><b>Secrets</b><button id="copySecrets">Copy secrets</button></div><p>Add these entries to Secrets. Keep these private, including your clipboard.</p><pre id="secrets"></pre><button id="show">Show keys</button></article>
+<article><div class="line"><b>Device YAML</b><button id="copyDevice">Copy YAML</button></div>
+<p id="snippet">Merge into your device's existing configuration, then select Install.</p>
+<p id="full">Full configuration. Back up the original and review changes before replacing it. This YAML may contain passwords.</p>
+<button id="showDevice">Show YAML</button><pre id="device"></pre></article></div>
 <p id="clipboard" role="status"></p></section>
 <footer><strong>Processed on this device</strong><br>No uploads, analytics or saved keys. Clear all when finished. Clearing this page doesn't clear your clipboard.</footer>
 </main></body></html>

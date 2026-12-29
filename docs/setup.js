@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const video = document.querySelector('video');
   let locks = [], output, stream, generation = 0, visible = false, toast;
+  let imported = null, showDevice = false;
   function resetScan() {
     generation++;
     stream?.getTracks().forEach(t => t.stop());
@@ -19,18 +20,28 @@
     output = null;
     if (!locks.length) return;
     try {
-      output = generate(locks, $('version').value.trim(), $('multi').checked);
-    } catch (err) { $('problem').textContent = err.message; }
+      output = generate(locks, $('version').value.trim(), $('multi').checked, imported);
+    } catch (err) { $('problem').textContent = err.name === 'Error' ? err.message : 'Check the lock settings and try again.'; }
     $('blocks').hidden = !output;
     if (!output) return;
-    $('device').textContent = output.device;
+    $('secretBlock').hidden = !output.secrets;
+    $('snippet').hidden = !!imported;
+    $('full').hidden = $('showDevice').hidden = !imported;
+    $('showDevice').textContent = showDevice ? 'Hide YAML' : 'Show YAML';
+    $('device').hidden = !!imported && !showDevice;
+    if (!$('device').hidden) $('device').textContent = output.device;
     $('secrets').textContent = visible ? output.secrets : output.secrets.replace(/: ".*"/g, ': "••••••••"');
     $('show').textContent = visible ? 'Hide keys' : 'Show keys';
   }
   function render() {
-    visible = false;
-    $('intro').hidden = !!locks.length;
-    $('output').hidden = $('clear').hidden = !locks.length;
+    visible = showDevice = false;
+    $('intro').hidden = $('migrate').hidden = !!locks.length || !!imported;
+    $('loaded').hidden = !imported;
+    $('empty').hidden = !!locks.length;
+    $('loaded').querySelector('h2').textContent = imported?.legacy ? 'Review migration' : 'Device imported';
+    $('warnings').textContent = imported ? imported.warnings.join('\n') : '';
+    $('output').hidden = !locks.length;
+    updateClear();
     $('camera').querySelector('span').textContent = locks.length ? 'Scan another' : 'Scan QR code';
     $('multi').disabled = locks.length > 1;
     if (locks.length > 1) $('multi').checked = true;
@@ -57,7 +68,18 @@
     });
     update();
   }
+  function updateClear() {
+    $('clear').hidden = !imported && !locks.length && !$('yaml').value && !$('address').value && !$('key').value;
+  }
+  function clearManual() {
+    $('address').value = $('key').value = '';
+    $('manual').open = false;
+  }
   function clear() {
+    clearManual();
+    imported = null;
+    $('yaml').value = $('importError').textContent = '';
+    $('migrate').open = false;
     resetScan();locks = [];
     $('file').value = $('version').value = $('notice').textContent = $('clipboard').textContent = '';
     $('multi').checked = false;
@@ -66,6 +88,33 @@
   function fail(message) {
     resetScan(); $('notice').textContent = message;
   }
+  function openMigration() {
+    if (location.hash === '#migrate' && !$('migrate').hidden) $('migrate').open = true;
+  }
+  $('yaml').oninput = $('address').oninput = $('key').oninput = () => {
+    // A delayed UUID lookup, scan or import must not discard a newer draft.
+    resetScan();
+    $('importError').textContent = '';
+    $('notice').textContent = '';
+    updateClear();
+  };
+  $('import').onclick = async () => {
+    resetScan(); const token = generation;
+    let state;
+    try { state = await window.SesameEditor.load($('yaml').value); }
+    catch (err) {
+      if (token === generation) $('importError').textContent = err.name === 'Error' ? err.message : 'Could not import this device YAML.';
+      return;
+    }
+    if (token !== generation) return;
+    clear();
+    imported = state;
+    locks = state.locks.map(lock => ({...lock}));
+    $('version').value = state.version || '';
+    $('multi').checked = state.multiple;
+    render();
+    $('loaded').scrollIntoView({block:'start'});
+  };
   async function accept(text,token) {
     if (token !== generation) return;
     let value;
@@ -75,13 +124,33 @@
       return;
     }
     if (token !== generation) return;
-    if (locks.some(lock => lock.mac === value.mac)) return fail('This lock is already listed. Scan a different lock.');
+    addLock(value);
+  }
+  function addLock(value) {
+    if ($('yaml').value.trim()) return fail('Import the pasted YAML first, or clear it to start a new configuration.');
+    if (locks.some(lock => lock.mac === value.mac)) return fail('This lock is already listed. Choose a different lock.');
+    $('notice').textContent = '';
+    clearManual();
     resetScan();
     const name = value.name || (locks.length ? `Lock ${locks.length+1}` : 'Sesame Lock');
     locks.push({name,model:value.model,mac:value.mac,secret:value.secret});
     render();
     $('locks').lastElementChild.scrollIntoView({block:'nearest'});
   }
+  $('add').onclick = async () => {
+    resetScan(); const token = generation;
+    const secret = $('key').value.trim();
+    if (!/^[a-f0-9]{32}$/i.test(secret)) return fail('Enter a secret key with 32 hex digits.');
+    let mac = $('address').value.trim().toUpperCase();
+    if (!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
+      try { mac = await window.SesameQR.address(mac); }
+      catch {
+        if (token === generation) fail('Use a MAC address like AA:BB:CC:DD:EE:FF or a dashed UUID. UUIDs require HTTPS or localhost.');
+        return;
+      }
+    }
+    if (token === generation) addLock({mac,secret});
+  };
   function decode(source,w,h,limit) {
     if (!w || !h) return null;
     const canvas = document.createElement('canvas');
@@ -141,13 +210,16 @@
     toast = setTimeout(()=>$('clipboard').textContent='',2700);
   }
   $('show').onclick = () => {visible = !visible; update()};
+  $('showDevice').onclick = () => {showDevice = !showDevice; update()};
   $('copyDevice').onclick = () => copy('device');
   $('copySecrets').onclick = () => copy('secrets');
   $('clear').onclick = clear;
   $('multi').onchange = $('version').oninput = update;
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) {if (!$('scanner').hidden) resetScan(); visible = false; update()}
+    if (document.hidden) {if (!$('scanner').hidden) resetScan(); visible = showDevice = false; update()}
   });
   window.addEventListener('pagehide',clear);
+  window.addEventListener('hashchange',openMigration);
   clear();
+  openMigration();
 })();
