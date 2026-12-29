@@ -1,6 +1,6 @@
 # Sesame locks for ESPHome
 
-Control Sesame locks from Home Assistant using a nearby Wi-Fi ESP32. Each lock appears as a separate device in Home Assistant with lock controls, battery level, voltage, a low-battery warning and connection status. The ESP32 talks to the locks over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
+Control Sesame locks from Home Assistant using a nearby Wi-Fi ESP32. Each lock appears as a separate device with lock controls, battery level, voltage, connection status and warnings for low battery and clutch failure. The ESP32 talks to the locks over Bluetooth, so you don't need a separate Bluetooth proxy. This is an independent ESPHome integration built on [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core), not a fork of [esphome-sesame3](https://github.com/homy-newfs8/esphome-sesame3).
 
 ## TL;DR
 
@@ -138,22 +138,13 @@ This integration should work with Sesame OS3 locks that use the standard lock pr
 - **Tested on hardware:** Sesame 5 US (`sesame_5_us`)
 - **Tested in simulation only:** Sesame 5 (`sesame_5`) and Sesame 5 Pro (`sesame_5_pro`)
 
-## Optional features
+## Diagnostics in Home Assistant
 
-In the [QR setup tool](https://ssttevee.github.io/esphome-sesame/), expand **Optional features** for each lock. Or copy just the lines you want below `sesame_secret:` at the same indentation, under `substitutions:` for [one lock](#one-lock) or in each lock's `vars:` for [multiple locks](#multiple-locks).
-
-```yaml
-  sesame_diagnostics: true
-  sesame_mechanical_details: true
-  sesame_operation_details: true
-  sesame_command_tag: "Home Assistant"
-```
-
-All three groups are off by default. The package only creates the entities you select. No extra package is needed. To turn a group off, remove its line or set it to `false`. After any change, select **Install** in Device Builder.
+The package includes the following entities for each lock. **Clutch Failed** is enabled by default. To enable any of the others, go to **Settings → Devices & services → ESPHome**, open the lock's device page and expand its disabled entities. Select the entity you want and enable it in its settings. No YAML changes or firmware rebuild are needed.
 
 ### Connection diagnostics
 
-If a lock keeps dropping offline, set `sesame_diagnostics: true`. If **Reconnect Count** climbs while **Link RSSI** is weak, move the ESP32 closer and compare.
+If a lock keeps dropping offline, enable **Reconnect Count** and **Link RSSI**. If the count climbs while the signal is weak, move the ESP32 closer and compare.
 
 | Entity | What it tells you |
 | --- | --- |
@@ -164,13 +155,24 @@ If a lock keeps dropping offline, set `sesame_diagnostics: true`. If **Reconnect
 
 ### Mechanical details
 
-Set `sesame_mechanical_details: true` to inspect how the mechanism moves. These values come from the lock's regular status reports, without extra Bluetooth reads.
+These values come from the lock's regular status reports, without extra Bluetooth reads.
 
 | Entity | What it tells you |
 | --- | --- |
 | **Position** and **Target** | The lock's reported position and intended destination, in raw units rather than degrees. |
 | **Motor Stopped** | Whether the motor has stopped. This alone doesn't tell you whether the bolt is locked. |
 | **Clutch Failed** | Whether the lock reports a clutch fault. If it does, check the mechanism before sending another command. |
+
+## Optional features
+
+In the [QR setup tool](https://ssttevee.github.io/esphome-sesame/), expand **Optional features** for each lock. Or add either or both lines below `sesame_secret:` at the same indentation, under `substitutions:` for [one lock](#one-lock) or in each lock's `vars:` for [multiple locks](#multiple-locks).
+
+```yaml
+  sesame_operation_details: true
+  sesame_command_tag: "Home Assistant"
+```
+
+Select **Install** in Device Builder after changing these settings. Remove either line to restore its default.
 
 ### Command tag
 
