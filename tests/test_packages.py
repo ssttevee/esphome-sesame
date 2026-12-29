@@ -67,11 +67,13 @@ substitutions:
             data = (self.generated / entry['output']).read_bytes()
             self.assertEqual(hashlib.sha256(data).hexdigest(), entry['output_sha256'])
 
+    # Before 2026.4, shorthand silently ignores a substituted Git ref and the
+    # long form rejects it. Use a literal suffix or a YAML alias, respectively.
     one = '''  sesame_model: sesame_5_pro
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 packages:
-  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
+  sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@main
 '''
     two = '''packages:
   sesame:
