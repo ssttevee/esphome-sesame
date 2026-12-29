@@ -4,9 +4,11 @@ Control Sesame locks from Home Assistant using a nearby Wi-Fi ESP32. Each lock a
 
 ## TL;DR
 
-**[Scan your Sesame QR code →](https://ssttevee.github.io/esphome-sesame/)** Open the setup tool on your phone. Scan an Owner or Manager key from another screen, or choose a screenshot. Check the name and model, then scan another lock if needed. To prepare for a second lock later, select **Use multiple-lock format** now.
+**[Open the Sesame setup tool →](https://ssttevee.github.io/esphome-sesame/)** Scan an Owner or Manager QR code, choose a screenshot or enter a lock manually. Check the name and model, then add another lock if needed. To prepare for a second lock later, select **Use multiple-lock format** now.
 
-In ESPHome Device Builder, paste the generated keys into **Secrets**. Select **Edit** on your ESP32 and paste the **Device YAML** there. The scanner processes images in your browser. Treat the QR image and clipboard as keys; delete screenshots and clear the clipboard when finished.
+Already have a device? Import its YAML to edit your locks, or [migrate from esphome-sesame3](#migrating-from-esphome-sesame3) without rescanning.
+
+In ESPHome Device Builder, add any new entries to **Secrets**. Select **Edit** on your ESP32 and merge the generated **Device YAML** into your config. If you imported the whole device file, review and replace it instead. Images and YAML stay in your browser. Delete screenshots and clear the clipboard when finished.
 
 The scanner and examples track `main`, so future builds can pick up integration changes. To use a [release tag](https://github.com/ssttevee/esphome-sesame/tags), replace `main` in both `sesame_version` and `@main` for one lock, or just in `sesame_version` for multiple locks. Device Builder downloads the pinned core on the first build and caches it.
 
@@ -131,6 +133,13 @@ If your builder doesn't support OTA `encryption:`, keep the OTA settings generat
 
 > **Before enabling automations**, keep the door open and test each lock separately. Confirm that the matching Home Assistant control moves the correct bolt in both directions.
 
+## Migrating from esphome-sesame3
+
+1. Save your current device YAML and a working OTA image. Make sure you can reach the ESP32 over USB if needed.
+2. [Open migration mode →](https://ssttevee.github.io/esphome-sesame/#migrate) Paste the old device YAML, **not** `secrets.yaml`. The tool converts each lock UUID to its Bluetooth address in your browser. No QR codes or Python installation needed.
+3. Check the lock names, models and any warnings. Add new entries to **Secrets** without overwriting existing keys. Compare the generated YAML with your backup, especially the board, network, API, OTA and any custom automations.
+4. Replace the device YAML, clean the build files and compile with ESP-IDF. After installing, check Home Assistant entity IDs and test each lock with the door open before re-enabling automations. See [security precautions](SECURITY.md).
+
 ## Tested models
 
 This integration should work with Sesame OS3 locks that use the standard lock protocol. See [libsesame3bt-core](https://github.com/homy-newfs8/libsesame3bt-core) for details on device compatibility.
@@ -229,13 +238,6 @@ Use only one of the two examples. In the [multiple-lock configuration](#multiple
 ### The lock state becomes unknown after a command
 
 Check the bolt and wait for a fresh report before trying again. The ESP32 disconnects if discovery, login, the first status or confirmation of a state change takes more than 10 seconds per step. On disconnect, lock and battery readings become unknown. Commands aren't queued or retried. The connection sensor indicates login, not whether the door is closed.
-
-## Migrating from esphome-sesame3
-
-1. Back up your YAML and make sure you can flash over USB. Keep your node name, network configuration and API key.
-2. Remove the old `sesame` and `sesame_ble` imports and old lock declarations. Remove NimBLE SDK options, CMAC flags and PlatformIO overrides used only by the old integration. Select ESP-IDF.
-3. Convert each UUID to the lock's Bluetooth address and reuse its secret. Copy the old `model` into `sesame_model` under `substitutions:` for one lock or each lock's `vars:` for multiple locks. Set `sesame_name` to match the old name if desired.
-4. Check Home Assistant entity IDs and physical lock state before re-enabling automations. See [security precautions](SECURITY.md).
 
 ## Development
 
