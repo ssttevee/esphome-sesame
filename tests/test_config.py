@@ -40,6 +40,7 @@ class ConfigTest(unittest.TestCase):
     proxy = (ROOT / 'sesame-bt-proxy.yaml').read_text()
     example = '''esphome:
   name: sesame-bt-proxy-poe
+logger:
 esp32:
   board: esp32dev
   framework:
@@ -113,7 +114,13 @@ external_components:''')
         self.validate(self.example.split('    battery_pct:')[0])
 
     def test_bench_package(self):
-        text = self.validate('packages:\n  bench: !include bench.yaml\n' + self.example)
+        from esphome.components.debug import sensor
+        cfg = 'packages:\n  bench: !include bench.yaml\n' + self.example
+        if not hasattr(sensor, 'CONF_MIN_FREE'):
+            # The optional bench instrumentation requires ESPHome 2026.2+.
+            self.validate(cfg, error='[min_free] is an invalid option')
+            return
+        text = self.validate(cfg)
         for label in ('Link RSSI', 'Free Heap', 'Minimum Heap', 'Node Uptime', 'Bench BLE'):
             self.assertIn('name: Sesame ' + label, text)
 
