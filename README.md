@@ -165,6 +165,23 @@ For multiple locks, append this entry under `files:` for each lock you want to m
 
 The integration requests one record after the first status and after a change in reported lock state. It shows the last retrieved operation, source, tag and approximate time, not a complete log or proof of who operated the lock. Tags may contain personal information and can appear in Home Assistant history and verbose logs.
 
+## Advanced configuration
+
+### Try a different core version (experimental)
+
+To try a [libsesame3bt-core release](https://github.com/homy-newfs8/libsesame3bt-core/tags) without changing the ESPHome package, add one line to your existing `substitutions:`. Keep `sesame_version` unchanged. This example explicitly selects the same version currently bundled:
+
+```yaml
+substitutions:
+  sesame_core_version: "v0.50.0"
+```
+
+Replace `v0.50.0` with a trusted upstream `vX.Y.Z` tag or, for a reproducible build, a full lowercase commit SHA. Branches and `latest` aren't accepted. The setting applies to every lock on the ESP32. Remove the line to return to the bundled core.
+
+Device Builder fetches the selected revision once per cache, applies the integration's patches and logs the version and commit. An incompatible revision can fail to build. There is no automatic fallback. Without an override, the package uses its prepared sources and never fetches the core separately.
+
+For a new OS3 lock, enter its upstream `model_t` name in `sesame_model` manually. With an override, the build checks numbered lock names such as `sesame_6_pro` against the selected core. A matching name doesn't guarantee the lock uses the same protocol.
+
 ## Troubleshooting
 
 ### Finding the Bluetooth address

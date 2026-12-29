@@ -26,6 +26,12 @@ Run the native build before the host suite: the tests need ESP-IDF 6 sources (`I
 
 `--candidate` creates a parentless local branch from an allowlist. Inspect `git ls-tree -r "$ref"` and `git rev-parse "$ref"`. Verify the candidate from a second clean clone before release. Only tag the tested distribution commit, not `main`. No push or tag is automatic. Keep the matching development commit accessible for reproducibility.
 
+## Experimental core overrides
+
+The packages pass `sesame_core_version` to each lock's `core_version`. Validation requires one selection across the node. Only an explicit override loads `override.py`. It fetches a tag or commit into a bare repository under ESPHome's data directory (`sesame-core/<ref>`), then runs the same `prepare_core.adapt()` as the offline updater. The override trusts the selected source rather than the bundled hashes. It never imports upstream Python or changes the integration checkout.
+
+`FILTER_SOURCE_FILES` excludes the bundled core for that build. `esp32.add_extra_build_file` supplies the replacements at the same paths. Keep `release.py`'s patch list in sync with `patches/`. Run `python -m unittest tests.test_release tests.test_config` to check Git imports, offline reuse, rollback and model selection.
+
 ## Maintaining releases
 
 Run `python tools/check_upstream.py` to compare the pinned tag to the remote. Scheduled and manual CI runs report newer stable tags without installing them. See [the offline updater guide](tools/UPDATE.md) for preview, review and explicit application. Never refresh a pin just to accommodate an ESPHome upgrade.
