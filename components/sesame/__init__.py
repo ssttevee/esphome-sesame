@@ -100,7 +100,36 @@ def _validate_model(config):
     return config
 
 
-CONFIG_SCHEMA = cv.All(_lock_id, CONFIG_SCHEMA, _validate_model)
+FEATURES = {
+    'diagnostics': ('connection_uptime', 'reconnect_count', 'last_error'),
+    'mechanical_details': ('position', 'target', 'motor_stopped', 'clutch_failed'),
+    'operation_details': ('last_operation', 'operation_source', 'operation_tag', 'operation_time'),
+}
+
+
+def _expand_features(config):
+    """Expand enabled groups before ESPHome validates and registers entity IDs."""
+    if not isinstance(config, dict):
+        return config
+    config = config.copy()
+    for group, keys in FEATURES.items():
+        with cv.prepend_path(group):
+            if not cv.boolean(config.pop(group, False)):
+                continue
+            parent = config.get('lock')
+            if not isinstance(parent, dict) or not parent.get('name'):
+                raise cv.Invalid('Specify a lock name to generate optional entities')
+            for key in keys:
+                entity = {'name': f"{parent['name']} {key.replace('_', ' ').title()}"}
+                if 'device_id' in parent:
+                    entity['device_id'] = parent['device_id']
+                if 'id' in parent:
+                    entity['id'] = f"{str(parent['id']).removesuffix('_lock')}_{key}"
+                config.setdefault(key, entity)
+    return config
+
+
+CONFIG_SCHEMA = cv.All(_lock_id, _expand_features, CONFIG_SCHEMA, _validate_model)
 
 
 def _validate_assignment(config):

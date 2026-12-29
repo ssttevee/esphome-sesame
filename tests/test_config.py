@@ -112,8 +112,20 @@ packages:
         self.assertTrue('sesame_lock->set_history_tag("ESPHome")' in cpp)
         self.assertFalse('->set_operation_' in cpp or '->set_last_operation(' in cpp)
         text = self.validate(cfg)
-        self.assertEqual(text.count('disabled_by_default: true'), 8)
-        self.assertEqual(text.count('entity_category: diagnostic'), 12)
+        self.assertNotIn('sesame_rssi', cpp)
+        self.assertNotIn('->set_position(', cpp)
+        self.assertNotIn('->set_last_error(', cpp)
+        self.assertEqual(text.count('entity_category: diagnostic'), 4)
+        enabled = cfg.replace('  sesame_mac:', '''  sesame_diagnostics: true
+  sesame_mechanical_details: true
+  sesame_operation_details: true
+  sesame_command_tag: Bridge
+  sesame_mac:''')
+        cpp = self.validate(enabled, generate=True)
+        for key in ('position', 'last_error', 'operation_source'):
+            self.assertIn(f'sesame_lock->set_{key}(sesame_{key})', cpp)
+        self.assertIn('sesame_ble_client->register_ble_node(sesame_rssi)', cpp)
+        self.assertIn('sesame_lock->set_history_tag("Bridge")', cpp)
 
     def test_minimal_package(self):
         cfg = self.example.split('esp32_ble_tracker:')[0] + 'packages:\n  lock_node: !include minimal.yaml\n'

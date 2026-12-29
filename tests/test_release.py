@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path('components/sesame')
 PUBLIC = {'minimal.yaml', 'sesame-bt-proxy.yaml', 'secrets.example.yaml', 'bench.yaml', 'address.py'}
-PUBLIC.update({'packages/sesame.yaml', 'packages/base.yaml', 'packages/lock.yaml', 'packages/history.yaml'})
+PUBLIC.update({'packages/sesame.yaml', 'packages/base.yaml', 'packages/lock.yaml', 'packages/rssi.yaml'})
 CORE = {entry['output'] for entry in json.loads((ROOT / 'core.lock.json').read_text())['files'].values()}
 FILES = CORE | {'__init__.py', 'sesame.cpp', 'sesame.h', 'sesame_core.h', 'psa_crypt.cpp',
                 'psa_crypt.h', 'LICENSE.libsesame3bt-core'}
@@ -125,7 +125,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_git_package(self):
         main = self.check_git_package('''  sesame_model: sesame_5_pro
-  sesame_history_tag: Custom
+  sesame_command_tag: Custom
   sesame_name: Front Door
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
@@ -138,13 +138,10 @@ packages:
     def check_device(self, main, prefix, name):
         self.assertTrue(f'{prefix}_device->set_device_id(' in main)
         self.assertTrue(f'{prefix}_device->set_name("{name}")' in main)
-        for key in ('lock', 'rssi'):
-            self.assertTrue(f'{prefix}_ble_client->register_ble_node({prefix}_{key})' in main, key)
-        for key in ('lock', 'rssi', 'battery_pct', 'battery_voltage', 'battery_critical',
-                    'connection_sensor', 'connection_uptime', 'reconnect_count', 'position',
-                    'target', 'motor_stopped', 'clutch_failed', 'last_error'):
+        self.assertTrue(f'{prefix}_ble_client->register_ble_node({prefix}_lock)' in main)
+        for key in ('lock', 'battery_pct', 'battery_voltage', 'battery_critical', 'connection_sensor'):
             self.assertTrue(f'{prefix}_{key}->set_device_({prefix}_device)' in main, key)
-            if key not in ('lock', 'rssi'):
+            if key != 'lock':
                 self.assertTrue(f'{prefix}_lock->set_{key}({prefix}_{key})' in main, key)
 
     def test_core_override(self):
@@ -188,25 +185,31 @@ packages:
         self.assertFalse('->set_last_operation(' in main)
         self.check_multiple_bindings(main)
 
-    def test_git_single_history(self):
+    def test_git_single_operation_details(self):
         main = self.check_git_package('''  sesame_model: sesame_5_pro
+  sesame_operation_details: true
   sesame_mac: !secret sesame_mac
   sesame_secret: !secret sesame_secret
 packages:
   sesame: github://ssttevee/esphome-sesame/packages/sesame.yaml@${sesame_version}
-  history: github://ssttevee/esphome-sesame/packages/history.yaml@${sesame_version}
 ''', ['Sesame Lock'])
         self.assertTrue('sesame_lock->set_last_operation(sesame_last_operation)' in main)
         self.assertTrue('Sesame Lock Last Operation' in main)
 
-    def test_git_optional_history(self):
-        main = self.check_git_package(self.two_locks + '''      - path: packages/history.yaml
-        vars:
-          sesame_id: bottom
-          sesame_name: Bottom
+    def test_git_per_lock_features(self):
+        snippet = self.two_locks.replace('sesame_id: top', 'sesame_id: top\n          sesame_diagnostics: true')
+        main = self.check_git_package(snippet + '''          sesame_operation_details: true
+          sesame_mechanical_details: true
 ''', ['Top', 'Bottom'])
         self.check_multiple_bindings(main)
-        for key in ('last_operation', 'operation_tag', 'operation_source', 'operation_time'):
+        self.assertIn('top_ble_client->register_ble_node(top_rssi)', main)
+        self.assertIn('top_rssi->set_device_(top_device)', main)
+        self.assertNotIn('bottom_rssi', main)
+        for key in ('connection_uptime', 'reconnect_count', 'last_error'):
+            self.assertEqual(main.count(f'->set_{key}('), 1)
+            self.assertIn(f'top_lock->set_{key}(top_{key})', main)
+        for key in ('last_operation', 'operation_tag', 'operation_source', 'operation_time',
+                    'position', 'target', 'motor_stopped', 'clutch_failed'):
             self.assertEqual(main.count(f'->set_{key}('), 1)
             self.assertTrue(f'bottom_lock->set_{key}(bottom_{key})' in main)
             self.assertTrue(f'bottom_{key}->set_device_(bottom_device)' in main)
@@ -220,7 +223,7 @@ packages:
       - path: packages/lock.yaml
         vars:
           sesame_id: top
-          sesame_history_tag: Upstairs
+          sesame_command_tag: Upstairs
           sesame_name: Top
           sesame_model: sesame_5_pro
           sesame_mac: !secret sesame_mac
