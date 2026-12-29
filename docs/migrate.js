@@ -91,7 +91,7 @@
     const sdk = framework.get('sdkconfig_options',true);
     if (sdk) {
       plainMap(sdk);
-      sdk.items = sdk.items.filter(({key}) => !/^CONFIG_BT_(NIMBLE_|BLUEDROID_ENABLED$)/.test(key.value));
+      sdk.items = sdk.items.filter(({key}) => !/^CONFIG_BT_(NIMBLE_|BLUEDROID_ENABLED$|ENABLED$)/.test(key.value));
       if (!sdk.items.length) framework.delete('sdkconfig_options');
     }
     const options = doc.getIn(['esphome','platformio_options'],true);
@@ -131,6 +131,9 @@
     }
     doc.delete('sesame');
     legacyBuild(doc);
+    // Let Builder choose the toolchain unless unrelated PlatformIO settings remain.
+    if (doc.getIn(['esp32','toolchain']) === 'platformio' && !doc.hasIn(['esphome','platformio_options']))
+      doc.deleteIn(['esp32','toolchain']);
     return locks;
   }
   function merge(base,device) {

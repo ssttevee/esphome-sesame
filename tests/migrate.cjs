@@ -125,6 +125,17 @@ test('legacy migration derives each MAC, scopes cleanup and reloads as current p
   assert.equal(generate(next.locks,next.version,true,next).secrets,'');
 });
 
+test('drop the old PlatformIO selection only when no custom options remain', async () => {
+  const source = legacy.replace('  board:', '  toolchain: platformio\n  board:')
+    .replace('      CONFIG_OTHER: y', '      CONFIG_BT_ENABLED: y');
+  for (const custom of [false,true]) {
+    const state = await load(custom ? source : source.replace(', -DKEEP','').replace('    monitor_speed: 115200',''));
+    const {device} = generate(state.locks,state.version,state.multiple,state);
+    assert.equal(device.includes('toolchain: platformio'),custom);
+    assert.doesNotMatch(device,/CONFIG_BT_ENABLED|sdkconfig_options/);
+  }
+});
+
 test('replacing an imported lock cannot overwrite a referenced secret', async () => {
   const state = await load(generate([lock]).device);
   assert.throws(()=>generate([{...lock,name:'Other'}],'',false,state),/conflict/);

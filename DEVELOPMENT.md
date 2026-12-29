@@ -40,7 +40,7 @@ GitHub Pages serves `docs/` directly, without a build step. Keep everything unde
 
 To rebuild the YAML parser, install `yaml@2.9.1` and `esbuild@0.28.2` in a temporary npm project. Run `node_modules/.bin/esbuild node_modules/yaml/browser/index.js --bundle --minify --global-name=SesameYAML --outfile=yaml.js` there. Copy `yaml.js` and `node_modules/yaml/LICENSE` to `docs/vendor/` as `yaml.js` and `yaml.LICENSE`.
 
-Run `node --test tests/qr-parse.test.cjs tests/setup.cjs`, then `node tests/setup-browser.cjs` with Playwright Chromium and `qrcode` installed. The browser test uses a synthetic camera stream and a PNG, not a physical phone. Check the generated YAML against the source repository through ESPHome's Git loader before publishing.
+Run `node --test tests/qr-parse.test.cjs tests/setup.cjs tests/migrate.cjs`, then `node tests/setup-browser.cjs` with Playwright Chromium and `qrcode` installed. The browser test uses a synthetic camera stream and a PNG, not a physical phone. Check the generated YAML against the source repository through ESPHome's Git loader before publishing.
 
 ## Hardware checks
 
