@@ -243,4 +243,4 @@ The [developer guide](DEVELOPMENT.md) covers the core submodule, patches, tests 
 
 Hardware testing used a Sesame 5 US and an [ESP32-S3 with W5500 Ethernet](sesame-bt-proxy.yaml) on ESPHome 2026.12.2 and ESP-IDF 6.1.1. ESP32, ESP32-C3, ESP32-C6 and active Bluetooth Proxy configurations have build coverage only.
 
-[MIT license](LICENSE) · [Upstream license](components/sesame/LICENSE.libsesame3bt-core)
+[MIT license](LICENSE) · [Upstream license](https://github.com/homy-newfs8/libsesame3bt-core/blob/639f7f35f4a4f6cc37437daadf2b97e31ac52b00/LICENSE.txt)

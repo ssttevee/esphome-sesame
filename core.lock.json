@@ -82,6 +82,11 @@
       "sha256": "6843898f26192fc2b694bcae3c0548f17d5829a7c83967d3b426ecc7a58b640b",
       "output": "upstream_util.cpp",
       "output_sha256": "9bbd6469975f2f2fdab714a68d4049052a6af49a4b3848a166c96fc69e0232d5"
+    },
+    "LICENSE.txt": {
+      "sha256": "9e39778c0b37035740584b08f91e9154bc78dc19a122e7ba43cfc8aa57ab7f58",
+      "output": "LICENSE.libsesame3bt-core",
+      "output_sha256": "9e39778c0b37035740584b08f91e9154bc78dc19a122e7ba43cfc8aa57ab7f58"
     }
   }
 }

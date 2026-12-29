@@ -78,7 +78,11 @@ class PrepareTest(unittest.TestCase):
             prepare_core.generate(self.sources | {path: self.sources[path] + b'\n'})
 
     def test_license_is_upstream(self):
-        self.assertEqual((COMPONENT / 'LICENSE.libsesame3bt-core').read_bytes(), self.sources['LICENSE.txt'])
+        name = 'LICENSE.libsesame3bt-core'
+        self.assertFalse((COMPONENT / name).exists())
+        self.assertEqual(prepare_core.pinned(self.sources)[name], self.sources['LICENSE.txt'])
+        with self.assertRaisesRegex(prepare_core.PrepareError, 'license'):
+            prepare_core.pinned(self.sources | {'LICENSE.txt': b'changed'})
 
     def test_no_legacy_crypto(self):
         for path in list(prepare_core.OUTPUT.glob('upstream_*')) + list(COMPONENT.glob('psa_crypt.*')):
